@@ -1,0 +1,110 @@
+// Sisältöpakettien validaattori: node tools/validate.mjs
+// Tarkistaa jokaisesta content/index.json:n kurssista:
+//  - täsmälleen yksi oikea vaihtoehto ja vähintään kaksi vaihtoehtoa
+//  - ei päällekkäisiä vaihtoehtoja
+//  - $-merkkejä parillinen määrä ja KaTeX jäsentää jokaisen kaavan
+//  - viittaukset aiheisiin ovat olemassa, id:t yksikäsitteisiä, level 1–5
+//  - väärillä vaihtoehdoilla on selitys (why), oikealla perustelu (explain) ja viite (ref)
+//  - kaavio- ja kuvaajakenttien rakenne
+//  - generaattorit on rekisteröity generators/<kurssi>.js -tiedostossa
+import { readFileSync, existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import katex from '../vendor/katex/katex.mjs';
+import { splitMath, dollarCount, KATEX_OPTIONS } from '../lib/mathtext.js';
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const errors = [];
+const warnings = [];
+const err = (m) => errors.push(m);
+
+function checkText(text, where) {
+  if (typeof text !== 'string') return;
+  if (dollarCount(text) % 2) { err(`${where}: pariton määrä $-merkkejä`); return; }
+  for (const seg of splitMath(text)) {
+    if (seg.type === 'text') continue;
+    try { katex.renderToString(seg.value, { ...KATEX_OPTIONS, displayMode: seg.type === 'display' }); }
+    catch (e) { err(`${where}: KaTeX ei jäsennä: ${e.message}`); }
+    if (/\d\.\d/.test(seg.value)) warnings.push(`${where}: desimaalipiste kaavassa (käytä 0{,}5): ${seg.value.slice(0, 40)}`);
+  }
+}
+
+const index = JSON.parse(readFileSync(path.join(root, 'content/index.json'), 'utf8'));
+let qTotal = 0;
+for (const c of index.courses) {
+  const file = path.join(root, 'content', c.file);
+  if (!existsSync(file)) { err(`${c.id}: tiedostoa ${c.file} ei ole`); continue; }
+  let course;
+  try { course = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { err(`${c.file}: virheellinen JSON: ${e.message}`); continue; }
+  if (course.id !== c.id) err(`${c.file}: id ${course.id} ≠ index.json ${c.id}`);
+  const topics = new Set((course.topics || []).map((t) => t.id));
+  if (!topics.size) err(`${c.id}: ei aiheita`);
+  const ids = new Set();
+  for (const q of course.questions || []) {
+    qTotal++;
+    const w = `${c.id}/${q.id}`;
+    if (!q.id) err(`${c.id}: kysymykseltä puuttuu id`);
+    if (ids.has(q.id)) err(`${w}: id esiintyy kahdesti`);
+    ids.add(q.id);
+    if (!topics.has(q.topic)) err(`${w}: aihetta ${q.topic} ei ole`);
+    if (!(Number.isInteger(q.level) && q.level >= 1 && q.level <= 5)) err(`${w}: level ${q.level} ei ole 1–5`);
+    if (!Array.isArray(q.choices) || q.choices.length < 2) { err(`${w}: vaihtoehtoja liian vähän`); continue; }
+    if (q.choices.length !== 4) warnings.push(`${w}: vaihtoehtoja ${q.choices.length} (suositus 4)`);
+    const ok = q.choices.filter((x) => x.ok === true).length;
+    if (ok !== 1) err(`${w}: oikeita vaihtoehtoja ${ok}`);
+    const norm = q.choices.map((x) => String(x.t).replace(/\s+/g, ' ').trim());
+    if (new Set(norm).size !== norm.length) err(`${w}: päällekkäisiä vaihtoehtoja`);
+    q.choices.forEach((x, i) => {
+      if (!x.t) err(`${w}: vaihtoehto ${i + 1} tyhjä`);
+      if (!x.ok && !(x.why && x.why.trim())) err(`${w}: väärältä vaihtoehdolta ${i + 1} puuttuu why`);
+      checkText(x.t, `${w} vaihtoehto ${i + 1}`);
+      checkText(x.why, `${w} why ${i + 1}`);
+    });
+    if (!q.prompt) err(`${w}: prompt puuttuu`);
+    if (!q.explain) err(`${w}: explain puuttuu`);
+    if (!q.ref) warnings.push(`${w}: ref puuttuu`);
+    checkText(q.prompt, `${w} prompt`);
+    checkText(q.explain, `${w} explain`);
+    checkText(q.ref, `${w} ref`);
+    if (q.diagram) {
+      const d = q.diagram;
+      if (!['circle', 'line'].includes(d.layout)) err(`${w}: diagram.layout ${d.layout}`);
+      const nodes = new Set(d.nodes || []);
+      if (!nodes.size) err(`${w}: diagram ilman solmuja`);
+      for (const e of d.edges || []) {
+        if (!Array.isArray(e) || e.length < 2) { err(`${w}: virheellinen kaari`); continue; }
+        if (!nodes.has(e[0]) || !nodes.has(e[1])) err(`${w}: kaaren solmua ${e[0]}→${e[1]} ei ole`);
+      }
+    }
+    if (q.plot) {
+      for (const p of Array.isArray(q.plot) ? q.plot : [q.plot]) {
+        if (!['acf', 'pacf', 'series', 'timeline'].includes(p.type)) err(`${w}: plot.type ${p.type}`);
+        if (p.type !== 'timeline' && !(Array.isArray(p.values) && p.values.every(Number.isFinite))) err(`${w}: plot.values`);
+      }
+    }
+  }
+  // generaattorit
+  const gfile = path.join(root, 'generators', `${c.id}.js`);
+  if ((course.generators || []).length) {
+    if (!existsSync(gfile)) err(`${c.id}: generaattoritiedosto puuttuu`);
+    else {
+      const mod = await import(pathToFileURL(gfile).href);
+      const reg = new Map(mod.generators.map((g) => [g.id, g]));
+      for (const id of course.generators) {
+        if (!reg.has(id)) err(`${c.id}: generaattoria ${id} ei ole rekisteröity`);
+        else if (!topics.has(reg.get(id).topic)) err(`${c.id}: generaattorin ${id} aihe ${reg.get(id).topic} puuttuu`);
+      }
+    }
+  }
+  const perTopic = {};
+  (course.questions || []).forEach((q) => { perTopic[q.topic] = (perTopic[q.topic] || 0) + 1; });
+  console.log(`${c.code} ${course.title}: ${(course.questions || []).length} kysymystä, ${(course.generators || []).length} generaattoria, aiheittain ${Object.entries(perTopic).map(([k, v]) => `${k}:${v}`).join(' ')}`);
+}
+
+warnings.forEach((w) => console.warn('  ! ' + w));
+if (errors.length) {
+  errors.forEach((e) => console.error('  ✗ ' + e));
+  console.error(`\nValidointi epäonnistui: ${errors.length} virhettä.`);
+  process.exit(1);
+}
+console.log(`\nKaikki pakat kunnossa (${qTotal} kysymystä).`);

@@ -1,0 +1,667 @@
+// Kurssipeli – sovelluksen näkymät ja pelisilmukka.
+import { md, esc } from './lib/render.js';
+import { renderDiagram } from './lib/diagram.js';
+import { renderPlot } from './lib/plot.js';
+import * as store from './lib/store.js';
+import * as L from './lib/learning.js';
+import * as E from './lib/engine.js';
+import { makeRng, randomSeed } from './lib/rng.js';
+
+const $app = document.getElementById('app');
+let index = null;      // content/index.json
+let ctx = null;        // ladattu kurssi
+let session = null;    // käynnissä oleva pelikerta
+let lastResult = null; // viimeisin tulos
+let examTimer = null;
+
+const VERDICT_OK = ['Oikein!', 'Juuri niin.', 'Täsmälleen.', 'Hienoa!', 'Kyllä vain.', 'Napakymppi.', 'Aivan oikein.'];
+const VERDICT_BAD = ['Ei aivan.', 'Melkein.', 'Ei tällä kertaa.', 'Hups.', 'Väärin.', 'Ansa laukesi.'];
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+
+// ---------- apurit ----------
+const cs = () => store.course(ctx.id);
+const settings = () => store.load().settings;
+const topicName = (id) => ctx.topics.find((t) => t.id === id)?.name || id;
+const levelKey = (topicId, n) => `${topicId}:${n}`;
+const LEVEL_SLOTS = [1, 2, 3, 4, 5, 'boss'];
+
+function vibrate(ok) {
+  if (!settings().vibrate || !navigator.vibrate) return;
+  try { navigator.vibrate(ok ? 25 : [35, 50, 35]); } catch { /* ei tukea */ }
+}
+function go(route) {
+  if (location.hash === `#/${route}`) render();
+  else location.hash = `#/${route}`;
+}
+function toast(msg) {
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.classList.add('show'), 10);
+  setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 300); }, 2600);
+}
+function download(name, text) {
+  const blob = new Blob([text], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+const starsHtml = (n, max = 3) => `<span class="stars" aria-label="${n}/${max} tähteä">${Array.from({ length: max }, (_, i) => `<span class="star ${i < n ? 'on' : ''}">★</span>`).join('')}</span>`;
+const pct = (x) => `${Math.round(100 * x)} %`;
+
+// ---------- eteneminen ----------
+function slotOrder() {
+  const list = [];
+  ctx.topics.forEach((t, ti) => LEVEL_SLOTS.forEach((n) => list.push({ topic: t.id, ti, n })));
+  return list;
+}
+function starsOf(topicId, n) { return cs().levels[levelKey(topicId, n)]?.stars || 0; }
+function isUnlocked(ti, n) {
+  if (settings().unlockAll) return true;
+  const order = slotOrder();
+  const k = order.findIndex((s) => s.ti === ti && s.n === n);
+  if (k <= 0) return true;
+  const prev = order[k - 1];
+  return starsOf(prev.topic, prev.n) >= 2;
+}
+function continueTarget() {
+  const order = slotOrder();
+  return order.find((s) => isUnlocked(s.ti, s.n) && starsOf(s.topic, s.n) < 2)
+    || order.find((s) => starsOf(s.topic, s.n) < 3)
+    || order[order.length - 1];
+}
+const slotLabel = (s) => (s.n === 'boss' ? `${topicName(s.topic)} · loppuvastus` : `${topicName(s.topic)} · taso ${s.n}`);
+
+// ---------- kirjaus ----------
+function record(item, correct, choice) {
+  const c = cs();
+  const rec = L.srsUpdate(c.srs[item.key], correct);
+  rec.topic = item.topic;
+  c.srs[item.key] = rec;
+  c.elo[item.topic] = L.eloUpdate(c.elo[item.topic], item.level, correct);
+  const ts = c.topicStats[item.topic] || (c.topicStats[item.topic] = { n: 0, right: 0 });
+  ts.n++; if (correct) ts.right++;
+  if (!correct && choice) {
+    const tag = choice.tag || `q:${item.key}`;
+    const e = c.errors[tag] || (c.errors[tag] = { n: 0, label: ctx.errorLabels[tag] || '' });
+    e.n++;
+    if (!e.label) e.label = (choice.why || '').split(/(?<=[.:])\s/)[0].slice(0, 90);
+  }
+  store.logAnswer(correct);
+  store.save();
+}
+
+// ---------- sessiot ----------
+function startSession(opts) {
+  clearInterval(examTimer);
+  session = {
+    mode: opts.mode, title: opts.title, slot: opts.slot, tier: opts.tier, date: opts.date, topics: opts.topics,
+    queue: opts.items, i: 0, results: [], state: 'question', revealed: false, chosen: null,
+    retryable: ['level', 'boss', 'practice', 'review', 'retry'].includes(opts.mode),
+    rng: makeRng(randomSeed()), eloStart: opts.eloStart,
+    exam: opts.mode === 'exam' ? { answers: Array(opts.items.length).fill(null), start: Date.now(), limit: opts.items.length * E.EXAM_SECONDS_PER_Q * 1000 } : null,
+  };
+  go('play');
+}
+
+function startLevel(s) {
+  const items = s.n === 'boss' ? E.buildBoss(ctx, cs(), s.ti) : E.buildLevel(ctx, cs(), s.topic, s.n);
+  startSession({ mode: s.n === 'boss' ? 'boss' : 'level', title: slotLabel(s), slot: s, items });
+}
+function startDaily(tier) {
+  const date = store.today();
+  startSession({ mode: 'daily', title: `Päivän pulma · ${E.DAILY_TIERS[tier].name}`, tier, date, items: E.buildDaily(ctx, date, tier) });
+}
+function startChallenge(topics) {
+  const t = topics || ctx.topics.map((x) => x.id);
+  const eloStart = Object.fromEntries(t.map((id) => [id, cs().elo[id] ?? L.ELO_START]));
+  startSession({ mode: 'challenge', title: 'Haaste', topics: t, items: [E.nextChallenge(ctx, cs(), t)], eloStart });
+}
+function startExam() { startSession({ mode: 'exam', title: 'Koeharjoitus', items: E.buildExam(ctx, cs()) }); }
+function startReview() {
+  const items = E.buildReview(ctx, cs());
+  if (!items.length) { toast('Ei erääntyneitä kertauksia juuri nyt.'); return; }
+  startSession({ mode: 'review', title: 'Kertaus', items });
+}
+function startPractice(topic) { startSession({ mode: 'practice', title: `Harjoitus · ${topicName(topic)}`, items: E.buildPractice(ctx, cs(), topic) }); }
+
+function answer(idx) {
+  const s = session;
+  if (!s || s.state !== 'question') return;
+  const item = s.queue[s.i];
+  if (item.q.calcFirst && !s.revealed) return;
+  if (s.mode === 'exam') {
+    s.exam.answers[s.i] = idx;
+    render();
+    return;
+  }
+  const choice = item.q.choices[idx];
+  const ok = !!choice.ok;
+  s.chosen = idx;
+  s.state = 'feedback';
+  s.verdict = ok ? pick(VERDICT_OK) : pick(VERDICT_BAD);
+  if (!item.isRetry) record(item, ok, choice);
+  else { store.logAnswer(ok); store.save(); }
+  s.results.push({ item, ok, choice, retry: !!item.isRetry });
+  if (!ok && s.retryable && !item.isRetry) s.queue.push(E.again(item, s.rng));
+  if (s.mode === 'challenge') s.queue.push(E.nextChallenge(ctx, cs(), s.topics, s.rng, s.queue.slice(-6).map((x) => x.key)));
+  vibrate(ok);
+  render();
+  requestAnimationFrame(() => document.querySelector('.feedback')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+}
+
+function next() {
+  const s = session;
+  if (!s) return;
+  if (s.mode === 'exam') { if (s.i < s.queue.length - 1) { s.i++; render(); window.scrollTo(0, 0); } return; }
+  if (s.state !== 'feedback') return;
+  s.i++;
+  s.state = 'question'; s.revealed = false; s.chosen = null;
+  if (s.i >= s.queue.length || (s.mode === 'challenge' && s.stop)) finish();
+  else { render(); window.scrollTo(0, 0); }
+}
+
+function finish() {
+  const s = session;
+  clearInterval(examTimer);
+  if (s.mode === 'exam') {
+    const res = s.queue.map((item, i) => {
+      const idx = s.exam.answers[i];
+      const choice = idx === null ? null : item.q.choices[idx];
+      const ok = !!(choice && choice.ok);
+      record(item, ok, choice);
+      return { item, ok, choice, retry: false, skipped: idx === null };
+    });
+    s.results = res;
+  }
+  const first = s.results.filter((r) => !r.retry);
+  const right = first.filter((r) => r.ok).length;
+  const acc = first.length ? right / first.length : 0;
+  const result = { mode: s.mode, title: s.title, slot: s.slot, tier: s.tier, right, total: first.length, acc, results: s.results };
+  const c = cs();
+  if (s.mode === 'level' || s.mode === 'boss') {
+    const key = levelKey(s.slot.topic, s.slot.n);
+    const stars = L.starsFor(acc);
+    const prev = c.levels[key]?.stars || 0;
+    const wasNextLocked = nextSlot(s.slot) && !isUnlocked(nextSlot(s.slot).ti, nextSlot(s.slot).n);
+    c.levels[key] = { stars: Math.max(prev, stars), best: Math.max(c.levels[key]?.best || 0, acc) };
+    result.stars = stars;
+    result.newBest = stars > prev;
+    const nx = nextSlot(s.slot);
+    result.unlocked = nx && wasNextLocked && isUnlocked(nx.ti, nx.n) ? nx : null;
+    result.next = nx && isUnlocked(nx.ti, nx.n) ? nx : null;
+  }
+  if (s.mode === 'daily') {
+    const d = c.daily[s.date] || (c.daily[s.date] = {});
+    const prevDaily = d[s.tier];
+    if (!prevDaily) d[s.tier] = { right, total: first.length };
+    store.touchStreak();
+    result.streak = store.currentStreak();
+  }
+  if (s.mode === 'exam') {
+    const byTopic = {};
+    s.results.forEach((r) => { const t = byTopic[r.item.topic] || (byTopic[r.item.topic] = { right: 0, total: 0 }); t.total++; if (r.ok) t.right++; });
+    c.exams.push({ date: new Date().toISOString(), right, total: first.length, byTopic, seconds: Math.round((Date.now() - s.exam.start) / 1000) });
+    result.byTopic = byTopic;
+  }
+  if (s.mode === 'challenge') {
+    result.eloChange = Object.fromEntries(Object.entries(s.eloStart).map(([t, r0]) => [t, (c.elo[t] ?? L.ELO_START) - r0]).filter(([, d]) => d !== 0));
+  }
+  store.save();
+  lastResult = result;
+  session = null;
+  go('result');
+}
+function nextSlot(slot) {
+  const order = slotOrder();
+  const k = order.findIndex((x) => x.ti === slot.ti && x.n === slot.n);
+  return order[k + 1] || null;
+}
+
+function reportQuestion(item) {
+  const st = store.load();
+  st.reports.push({
+    date: new Date().toISOString(), course: ctx.id, key: item.key, id: item.q.id, topic: item.topic, level: item.level,
+    question: { prompt: item.q.prompt, choices: item.q.choices, explain: item.q.explain, ref: item.q.ref, meta: item.q.meta },
+  });
+  if (item.key.startsWith('d:')) {
+    const c = cs();
+    if (!c.hidden.includes(item.q.id)) c.hidden.push(item.q.id);
+    delete c.srs[item.key];
+  }
+  store.save();
+  toast(item.key.startsWith('d:') ? 'Kirjattu. Kysymys piilotettu.' : 'Kirjattu ilmoitettujen listaan.');
+}
+
+// ---------- näkymät ----------
+function nav(active) {
+  const items = [['home', 'Koti', '⌂'], ['map', 'Kartta', '◎'], ['mastery', 'Osaaminen', '▦'], ['settings', 'Asetukset', '⚙']];
+  return `<nav class="tabbar">${items.map(([r, l, i]) => `<a href="#/${r}" class="${r === active ? 'active' : ''}"><span class="ti" aria-hidden="true">${i}</span><span>${l}</span></a>`).join('')}</nav>`;
+}
+
+function viewHome() {
+  const c = cs();
+  const d = store.today();
+  const daily = c.daily[d] || {};
+  const act = store.load().activity[d] || { answers: 0, right: 0 };
+  const streak = store.currentStreak();
+  const due = E.dueKeys(ctx, c).length;
+  const tgt = continueTarget();
+  const courseSel = index.courses.length > 1
+    ? `<select class="course-select" id="courseSel" aria-label="Kurssi">${index.courses.map((x) => `<option value="${x.id}" ${x.id === ctx.id ? 'selected' : ''}>${esc(x.code)} ${esc(x.title)}</option>`).join('')}</select>`
+    : `<div class="course-code">${esc(ctx.data.code)}</div>`;
+  return `
+  <header class="top">
+    ${courseSel}
+    <h1>${esc(ctx.data.title)}</h1>
+    <div class="chips">
+      <span class="chip ${streak ? 'hot' : ''}" title="Päiväputki">🔥 ${streak} pv</span>
+      <span class="chip" title="Tämän päivän vastaukset">✓ ${act.right}/${act.answers} tänään</span>
+    </div>
+  </header>
+  <section class="card daily">
+    <div class="card-head"><h2>Päivän pulma</h2><span class="muted">${new Date().toLocaleDateString('fi-FI', { weekday: 'long', day: 'numeric', month: 'numeric' })}</span></div>
+    <div class="tiers">
+      ${Object.entries(E.DAILY_TIERS).map(([k, t]) => {
+        const done = daily[k];
+        return `<button class="tier ${done ? 'done' : ''} tier-${k}" data-daily="${k}">
+          <span class="tier-name">${t.name}</span>
+          <span class="tier-sub">${done ? `${done.right}/${done.total}` : `${E.DAILY_SIZE} kysymystä`}</span>
+        </button>`;
+      }).join('')}
+    </div>
+  </section>
+  <button class="btn primary big" id="continue">
+    <span>Jatka</span><small>${esc(slotLabel(tgt))}</small>
+  </button>
+  <div class="grid2">
+    <button class="tile" id="review"><b>Kertaus</b><span>${due ? `${due} erääntynyt` : 'Ei erääntyneitä'}</span></button>
+    <button class="tile" id="challenge"><b>Haaste</b><span>Loputon, mukautuva</span></button>
+    <button class="tile" id="exam"><b>Koeharjoitus</b><span>${E.EXAM_SIZE} kys. · ${E.EXAM_SIZE * E.EXAM_SECONDS_PER_Q / 60} min</span></button>
+    <button class="tile" id="tomap"><b>Maailmakartta</b><span>${ctx.topics.length} aihetta</span></button>
+  </div>
+  ${nav('home')}`;
+}
+function bindHome() {
+  document.querySelectorAll('[data-daily]').forEach((b) => b.addEventListener('click', () => startDaily(b.dataset.daily)));
+  document.getElementById('continue').onclick = () => startLevel(continueTarget());
+  document.getElementById('review').onclick = startReview;
+  document.getElementById('challenge').onclick = () => startChallenge();
+  document.getElementById('exam').onclick = startExam;
+  document.getElementById('tomap').onclick = () => go('map');
+  const sel = document.getElementById('courseSel');
+  if (sel) sel.onchange = async () => { await switchCourse(sel.value); render(); };
+}
+
+function viewMap() {
+  const tgt = continueTarget();
+  return `
+  <header class="top slim"><h1>Maailmakartta</h1><p class="muted">Taso aukeaa, kun edellisestä on vähintään kaksi tähteä.</p></header>
+  <ol class="worlds">
+  ${ctx.topics.map((t, ti) => {
+    const m = L.mastery(cs(), t.id);
+    return `<li class="world">
+      <div class="world-head">
+        <span class="world-num">${ti + 1}</span>
+        <div><h2>${esc(t.name)}</h2><span class="muted">${esc(t.ref || '')} · osaaminen ${m} %</span></div>
+      </div>
+      <div class="path">
+        ${LEVEL_SLOTS.map((n) => {
+          const open = isUnlocked(ti, n);
+          const st = starsOf(t.id, n);
+          const cur = tgt.ti === ti && tgt.n === n;
+          return `<button class="node ${n === 'boss' ? 'boss' : ''} ${open ? 'open' : 'locked'} ${cur ? 'current' : ''} ${st >= 2 ? 'passed' : ''}" ${open ? `data-slot="${ti}|${n}"` : 'disabled'} aria-label="${n === 'boss' ? 'Loppuvastus' : `Taso ${n}`}${open ? '' : ' (lukittu)'}">
+            <span class="node-label">${n === 'boss' ? '♛' : n}</span>
+            ${open ? starsHtml(st) : '<span class="lock">🔒</span>'}
+          </button>`;
+        }).join('')}
+      </div>
+    </li>`;
+  }).join('')}
+  </ol>
+  ${nav('map')}`;
+}
+function bindMap() {
+  document.querySelectorAll('[data-slot]').forEach((b) => b.addEventListener('click', () => {
+    const [ti, n] = b.dataset.slot.split('|');
+    const t = Number(ti);
+    startLevel({ topic: ctx.topics[t].id, ti: t, n: n === 'boss' ? 'boss' : Number(n) });
+  }));
+  document.querySelector('.node.current')?.scrollIntoView({ block: 'center' });
+}
+
+function feedbackHtml(item, chosen, verdict) {
+  const q = item.q;
+  const ch = q.choices[chosen];
+  const ok = ch.ok;
+  const correct = q.choices.find((c) => c.ok);
+  const others = q.choices.filter((c, i) => !c.ok && i !== chosen);
+  return `<section class="feedback ${ok ? 'ok' : 'bad'}" aria-live="polite">
+    <div class="verdict">${esc(verdict)}</div>
+    ${!ok ? `<p class="why-chosen"><b>Valitsemasi vaihtoehto:</b> ${md(ch.why)}</p>` : ''}
+    <p class="explain">${!ok ? `<b>Oikea vastaus:</b> ${md(correct.t)}<br>` : ''}${md(q.explain)}</p>
+    ${q.ref ? `<p class="ref">📖 ${md(q.ref)}</p>` : ''}
+    ${(ok ? q.choices.filter((c) => !c.ok) : others).length ? `<details class="others"><summary>Miksi muut vaihtoehdot ovat väärin</summary><ul>
+      ${(ok ? q.choices.filter((c) => !c.ok) : others).map((c) => `<li><span class="o-t">${md(c.t)}</span><span class="o-w">${md(c.why)}</span></li>`).join('')}
+    </ul></details>` : ''}
+    <button class="link small" id="report">Ilmoita virheellinen kysymys</button>
+  </section>`;
+}
+
+function viewPlay() {
+  const s = session;
+  if (!s) return null;
+  const item = s.queue[s.i];
+  const q = item.q;
+  const isExam = s.mode === 'exam';
+  const total = s.mode === 'challenge' ? null : s.queue.length;
+  const progress = total ? (s.i + (s.state === 'feedback' ? 1 : 0)) / total : 0;
+  const hideChoices = q.calcFirst && !s.revealed && !isExam;
+  const examChosen = isExam ? s.exam.answers[s.i] : null;
+  const choices = q.choices.map((c, i) => {
+    let cls = 'choice';
+    if (s.state === 'feedback') {
+      if (c.ok) cls += ' correct';
+      else if (i === s.chosen) cls += ' wrong';
+      else cls += ' dim';
+    }
+    if (isExam && examChosen === i) cls += ' selected';
+    return `<button class="${cls}" data-choice="${i}" ${s.state === 'feedback' ? 'disabled' : ''}><span class="key">${i + 1}</span><span class="ct">${md(c.t)}</span></button>`;
+  }).join('');
+  const header = `<header class="playbar">
+    <button class="icon" id="quit" aria-label="Lopeta">✕</button>
+    <div class="pb-mid">
+      <div class="pb-title">${esc(s.title)}${item.isRetry ? ' · <span class="retry-tag">uusinta</span>' : ''}</div>
+      ${total ? `<div class="progress"><div style="width:${(100 * progress).toFixed(1)}%"></div></div>` : `<div class="pb-sub">${s.results.filter((r) => r.ok).length}/${s.results.length} oikein · luokitus ${cs().elo[item.topic] ?? L.ELO_START}</div>`}
+    </div>
+    ${isExam ? '<div class="timer" id="timer"></div>' : (s.mode === 'challenge' ? '<button class="icon text" id="stop">Lopeta</button>' : `<div class="pb-count">${Math.min(s.i + 1, total)}/${total}</div>`)}
+  </header>`;
+  const meta = `<div class="qmeta"><span class="pill">${esc(topicName(item.topic))}</span><span class="pill lvl">Vaikeus ${item.level}</span>${q.gen ? '<span class="pill gen">laskettu</span>' : ''}</div>`;
+  const enter = s.shown !== s.i;
+  s.shown = s.i;
+  const body = `<article class="question ${enter ? 'enter' : ''}">
+    ${meta}
+    <div class="prompt">${md(q.prompt)}</div>
+    ${q.diagram ? renderDiagram(q.diagram) : ''}
+    ${q.plot ? renderPlot(q.plot) : ''}
+    ${hideChoices ? `<div class="calcfirst"><p>Laske ensin itse. Vaihtoehdot ovat piilossa.</p><button class="btn primary" id="reveal">Näytä vaihtoehdot <kbd>↵</kbd></button></div>`
+      : `<div class="choices">${choices}</div>`}
+    ${s.state === 'feedback' ? feedbackHtml(item, s.chosen, s.verdict) : ''}
+  </article>`;
+  const footer = isExam
+    ? `<footer class="actionbar"><button class="btn" id="prev" ${s.i === 0 ? 'disabled' : ''}>Edellinen</button>
+       ${s.i < s.queue.length - 1 ? '<button class="btn primary" id="nextq">Seuraava</button>' : '<button class="btn primary" id="submit">Palauta koe</button>'}</footer>
+       <div class="exam-dots">${s.queue.map((_, i) => `<button class="dot ${s.exam.answers[i] !== null ? 'answered' : ''} ${i === s.i ? 'cur' : ''}" data-jump="${i}" aria-label="Kysymys ${i + 1}">${i + 1}</button>`).join('')}</div>`
+    : (s.state === 'feedback' ? '<footer class="actionbar"><button class="btn primary wide" id="next">Jatka <kbd>↵</kbd></button></footer>' : '');
+  return header + body + footer;
+}
+function bindPlay() {
+  const s = session;
+  document.querySelectorAll('[data-choice]').forEach((b) => b.addEventListener('click', () => answer(Number(b.dataset.choice))));
+  const rv = document.getElementById('reveal');
+  if (rv) rv.onclick = () => { s.revealed = true; render(); };
+  document.getElementById('next')?.addEventListener('click', next);
+  document.getElementById('quit').onclick = () => {
+    if (s.mode === 'challenge' && s.results.length) { finish(); return; }
+    if (s.results.length && !confirm('Lopetetaanko kesken? Edistyminen tästä kerrasta ei tallennu tähtinä.')) return;
+    clearInterval(examTimer); session = null; go('home');
+  };
+  document.getElementById('stop')?.addEventListener('click', () => (s.results.length ? finish() : (session = null, go('home'))));
+  document.getElementById('report')?.addEventListener('click', (e) => { reportQuestion(s.queue[s.i]); e.target.disabled = true; e.target.textContent = 'Ilmoitettu'; });
+  if (s.mode === 'exam') {
+    document.getElementById('prev')?.addEventListener('click', () => { s.i--; render(); });
+    document.getElementById('nextq')?.addEventListener('click', () => { s.i++; render(); window.scrollTo(0, 0); });
+    document.getElementById('submit')?.addEventListener('click', () => {
+      const missing = s.exam.answers.filter((a) => a === null).length;
+      if (missing && !confirm(`${missing} kysymystä vastaamatta. Palautetaanko silti?`)) return;
+      finish();
+    });
+    document.querySelectorAll('[data-jump]').forEach((b) => b.addEventListener('click', () => { s.i = Number(b.dataset.jump); render(); }));
+    const tick = () => {
+      const left = Math.max(0, s.exam.limit - (Date.now() - s.exam.start));
+      const el = document.getElementById('timer');
+      if (el) { el.textContent = `${Math.floor(left / 60000)}:${String(Math.floor((left % 60000) / 1000)).padStart(2, '0')}`; el.classList.toggle('low', left < 120000); }
+      if (left <= 0) { clearInterval(examTimer); toast('Aika loppui.'); finish(); }
+    };
+    clearInterval(examTimer);
+    tick();
+    examTimer = setInterval(tick, 1000);
+  }
+}
+
+// Lyhyt tiivistelmä kysymyksestä: näyttökaavat pois, katkaisu ei saa jäädä kaavan sisään
+function snippet(text, max = 150) {
+  let t = String(text).replace(/\$\$[\s\S]*?\$\$/g, ' (matriisi) ').replace(/\s+/g, ' ').trim();
+  if (t.length <= max) return t;
+  t = t.slice(0, max);
+  if ((t.match(/\$/g) || []).length % 2) t = t.slice(0, t.lastIndexOf('$'));
+  return t.trimEnd() + '…';
+}
+
+function reviewList(results) {
+  const wrong = results.filter((r) => !r.ok && !r.retry);
+  if (!wrong.length) return '<p class="muted center">Ei yhtään virhettä. 👏</p>';
+  return `<h2 class="section">Väärin menneet</h2><ol class="review">${wrong.map((r) => {
+    const q = r.item.q;
+    const correct = q.choices.find((c) => c.ok);
+    return `<li><details><summary>${md(snippet(q.prompt))}</summary>
+      ${q.diagram ? renderDiagram(q.diagram) : ''}${q.plot ? renderPlot(q.plot) : ''}
+      ${r.choice ? `<p class="why-chosen"><b>Vastasit:</b> ${md(r.choice.t)} – ${md(r.choice.why)}</p>` : '<p class="why-chosen"><b>Jäi vastaamatta.</b></p>'}
+      <p><b>Oikein:</b> ${md(correct.t)}</p><p>${md(q.explain)}</p>${q.ref ? `<p class="ref">📖 ${md(q.ref)}</p>` : ''}
+    </details></li>`;
+  }).join('')}</ol>`;
+}
+
+function viewResult() {
+  const r = lastResult;
+  if (!r) return null;
+  const wrong = r.results.filter((x) => !x.ok && !x.retry);
+  let head = '';
+  if (r.mode === 'level' || r.mode === 'boss') {
+    head = `<div class="result-stars">${[0, 1, 2].map((i) => `<span class="bigstar ${i < r.stars ? 'on' : ''}" style="animation-delay:${0.15 + i * 0.22}s">★</span>`).join('')}</div>
+      <p class="result-line">${r.stars >= 2 ? (r.stars === 3 ? 'Täydellinen suoritus!' : 'Taso läpäisty!') : (r.stars === 1 ? 'Melkein – kaksi tähteä avaa seuraavan tason.' : 'Yritä uudelleen – kaksi tähteä vaatii 80 % oikein.')}</p>
+      ${r.unlocked ? `<div class="unlocked">🔓 Avattu: ${esc(slotLabel(r.unlocked))}</div>` : ''}`;
+  } else if (r.mode === 'daily') {
+    head = `<p class="result-line">Päivän pulma ratkaistu. Päiväputki: <b>🔥 ${r.streak}</b></p>`;
+  } else if (r.mode === 'exam') {
+    const rows = Object.entries(r.byTopic).sort((a, b) => a[1].right / a[1].total - b[1].right / b[1].total);
+    const skipped = r.results.filter((x) => x.skipped).length;
+    head = `${skipped ? `<p class="result-line">${skipped} jäi vastaamatta</p>` : ''}
+      <h2 class="section">Aiheittain</h2>
+      <div class="bars">${rows.map(([t, v]) => `<div class="bar-row"><span class="bar-label">${esc(topicName(t))}</span><span class="bar"><span style="width:${(100 * v.right / v.total).toFixed(0)}%"></span></span><span class="bar-val">${v.right}/${v.total}</span></div>`).join('')}</div>`;
+  } else if (r.mode === 'challenge') {
+    const ch = Object.entries(r.eloChange || {});
+    head = `${ch.length ? `<ul class="elo-list">${ch.map(([t, d]) => `<li>${esc(topicName(t))}: <b class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : ''}${d}</b></li>`).join('')}</ul>` : ''}`;
+  }
+  return `
+  <header class="top slim center"><p class="muted">${esc(r.title)}</p><h1 class="score">${pct(r.acc)}</h1><p class="muted">${r.right}/${r.total} oikein${r.results.some((x) => x.retry) ? ' ensimmäisellä yrityksellä' : ''}</p></header>
+  <section class="result">${head}</section>
+  <div class="actions">
+    ${wrong.length ? '<button class="btn" id="retryWrong">Kertaa väärät</button>' : ''}
+    ${r.next ? `<button class="btn primary" id="nextLevel">Seuraava: ${esc(slotLabel(r.next))}</button>` : ''}
+    ${(r.mode === 'level' || r.mode === 'boss') ? '<button class="btn" id="again">Pelaa uudelleen</button>' : ''}
+    <button class="btn ${r.next ? '' : 'primary'}" id="home">Kotiin</button>
+  </div>
+  ${reviewList(r.results)}
+  ${nav('')}`;
+}
+function bindResult() {
+  const r = lastResult;
+  document.getElementById('home').onclick = () => go('home');
+  document.getElementById('nextLevel')?.addEventListener('click', () => startLevel(r.next));
+  document.getElementById('again')?.addEventListener('click', () => startLevel(r.slot));
+  document.getElementById('retryWrong')?.addEventListener('click', () => {
+    const rng = makeRng(randomSeed());
+    const items = r.results.filter((x) => !x.ok && !x.retry).map((x) => ({ ...E.again(x.item, rng), isRetry: false }));
+    startSession({ mode: 'retry', title: 'Väärien kertaus', items });
+  });
+}
+
+function viewMastery() {
+  const c = cs();
+  const st = store.load();
+  const rows = ctx.topics.map((t) => ({ t, m: L.mastery(c, t.id), stats: c.topicStats[t.id] || { n: 0, right: 0 }, R: c.elo[t.id] ?? L.ELO_START }));
+  const weakest = rows.filter((r) => r.stats.n > 0 || true).slice().sort((a, b) => a.m - b.m).slice(0, 3);
+  const days = Array.from({ length: 14 }, (_, i) => store.addDays(store.today(), i - 13));
+  const maxA = Math.max(1, ...days.map((d) => st.activity[d]?.answers || 0));
+  const errs = Object.entries(c.errors).sort((a, b) => b[1].n - a[1].n).slice(0, 8);
+  const totalN = rows.reduce((s, r) => s + r.stats.n, 0), totalR = rows.reduce((s, r) => s + r.stats.right, 0);
+  return `
+  <header class="top slim"><h1>Osaaminen</h1>
+    <div class="chips"><span class="chip">🔥 ${store.currentStreak()} pv (paras ${st.streak.best || 0})</span><span class="chip">${totalN} vastausta · ${totalN ? pct(totalR / totalN) : '–'}</span></div>
+  </header>
+  <section class="card"><div class="card-head"><h2>Heikoimmat aiheet</h2></div>
+    <ul class="weak">${weakest.map((r) => `<li><span>${esc(r.t.name)}<small class="muted"> · ${r.m} %</small></span><button class="btn small" data-practice="${r.t.id}">Harjoittele</button></li>`).join('')}</ul>
+  </section>
+  <section class="card"><div class="card-head"><h2>Osaamiskartta</h2><span class="muted">kertaus + luokitus</span></div>
+    <div class="mastery-grid">${rows.map((r) => `<button class="mcell" data-practice="${r.t.id}" style="--m:${r.m}">
+      <span class="m-name">${esc(r.t.name)}</span>
+      <span class="m-bar"><span style="width:${r.m}%"></span></span>
+      <span class="m-val">${r.m} % · ${r.stats.n ? pct(r.stats.right / r.stats.n) : '–'} oikein · ${r.R}</span>
+    </button>`).join('')}</div>
+  </section>
+  <section class="card"><div class="card-head"><h2>Vastaukset päivittäin</h2><span class="muted">14 pv</span></div>
+    <div class="daychart">${days.map((d) => { const a = st.activity[d] || { answers: 0, right: 0 }; return `<div class="dc" title="${d}: ${a.right}/${a.answers}"><span class="dc-bar" style="height:${(100 * a.answers / maxA).toFixed(0)}%"><span class="dc-ok" style="height:${a.answers ? (100 * a.right / a.answers).toFixed(0) : 0}%"></span></span><span class="dc-l">${Number(d.slice(8))}</span></div>`; }).join('')}</div>
+  </section>
+  <section class="card"><div class="card-head"><h2>Yleisimmät virhetyypit</h2></div>
+    ${errs.length ? `<ol class="errs">${errs.map(([, e]) => `<li><span>${md(e.label || 'Muu virhe')}</span><b>${e.n}</b></li>`).join('')}</ol>` : '<p class="muted">Ei vielä virheitä kirjattuna.</p>'}
+  </section>
+  ${c.exams.length ? `<section class="card"><div class="card-head"><h2>Koeharjoitukset</h2></div><ul class="exams">${c.exams.slice(-5).reverse().map((x) => `<li>${new Date(x.date).toLocaleDateString('fi-FI')} – <b>${x.right}/${x.total}</b> (${Math.round(x.seconds / 60)} min)</li>`).join('')}</ul></section>` : ''}
+  ${nav('mastery')}`;
+}
+function bindMastery() {
+  document.querySelectorAll('[data-practice]').forEach((b) => b.addEventListener('click', () => startPractice(b.dataset.practice)));
+}
+
+function viewSettings() {
+  const st = store.load();
+  const c = cs();
+  return `
+  <header class="top slim"><h1>Asetukset</h1></header>
+  <section class="card">
+    <label class="row"><span>Värinä vastatessa</span><input type="checkbox" id="vib" ${st.settings.vibrate ? 'checked' : ''}></label>
+    <label class="row"><span>Avaa kaikki tasot<small class="muted">Ohittaa kahden tähden vaatimuksen</small></span><input type="checkbox" id="unl" ${st.settings.unlockAll ? 'checked' : ''}></label>
+  </section>
+  <section class="card"><div class="card-head"><h2>Edistyminen</h2></div>
+    <p class="muted">Edistyminen on tallessa vain tällä laitteella. Vie se tiedostoksi ennen puhelimen vaihtoa.</p>
+    <div class="actions left"><button class="btn" id="export">Vie JSON</button><label class="btn file">Tuo JSON<input type="file" id="import" accept="application/json,.json" hidden></label></div>
+  </section>
+  <section class="card"><div class="card-head"><h2>Ilmoitetut kysymykset</h2><span class="muted">${st.reports.length} kpl</span></div>
+    ${st.reports.length ? `<ul class="reports">${st.reports.slice(-6).reverse().map((r) => `<li><code>${esc(r.id)}</code> <span class="muted">${new Date(r.date).toLocaleDateString('fi-FI')}</span></li>`).join('')}</ul>` : '<p class="muted">Ei ilmoituksia.</p>'}
+    <div class="actions left">
+      <button class="btn" id="exportReports" ${st.reports.length ? '' : 'disabled'}>Vie lista tiedostoksi</button>
+      <button class="btn" id="unhide" ${c.hidden.length ? '' : 'disabled'}>Palauta piilotetut (${c.hidden.length})</button>
+      <button class="btn" id="clearReports" ${st.reports.length ? '' : 'disabled'}>Tyhjennä lista</button>
+    </div>
+  </section>
+  <section class="card danger"><div class="card-head"><h2>Nollaa edistyminen</h2></div>
+    <p class="muted">Poistaa tähdet, kertaukset, luokitukset ja tilastot kaikilta kursseilta. Tätä ei voi perua.</p>
+    <div class="actions left"><button class="btn danger" id="reset">Nollaa…</button><button class="btn danger solid hidden" id="resetConfirm">Vahvista nollaus</button></div>
+  </section>
+  <p class="muted center small">Kurssipeli · toimii offline · <span id="swver"></span></p>
+  ${nav('settings')}`;
+}
+function bindSettings() {
+  const st = store.load();
+  document.getElementById('vib').onchange = (e) => { st.settings.vibrate = e.target.checked; store.save(); if (e.target.checked) vibrate(true); };
+  document.getElementById('unl').onchange = (e) => { st.settings.unlockAll = e.target.checked; store.save(); };
+  document.getElementById('export').onclick = () => download(`kurssipeli-edistyminen-${store.today()}.json`, store.exportJSON());
+  document.getElementById('import').onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    try { store.importJSON(await f.text()); toast('Edistyminen tuotu.'); render(); }
+    catch (err) { toast('Tuonti epäonnistui: ' + err.message); }
+  };
+  document.getElementById('exportReports').onclick = () => download(`kurssipeli-ilmoitetut-${store.today()}.json`, JSON.stringify(st.reports, null, 2));
+  document.getElementById('clearReports').onclick = () => { if (confirm('Tyhjennetäänkö ilmoitettujen lista? Piilotetut kysymykset pysyvät piilossa.')) { st.reports = []; store.save(); render(); } };
+  document.getElementById('unhide').onclick = () => { cs().hidden = []; store.save(); toast('Piilotetut kysymykset palautettu.'); render(); };
+  document.getElementById('reset').onclick = () => { document.getElementById('resetConfirm').classList.remove('hidden'); };
+  document.getElementById('resetConfirm').onclick = () => { store.resetAll(); toast('Edistyminen nollattu.'); go('home'); };
+  if (navigator.serviceWorker?.controller) {
+    const ch = new MessageChannel();
+    ch.port1.onmessage = (ev) => { const el = document.getElementById('swver'); if (el) el.textContent = `versio ${ev.data}`; };
+    navigator.serviceWorker.controller.postMessage('version', [ch.port2]);
+  }
+}
+
+// ---------- reititys ----------
+const VIEWS = {
+  home: [viewHome, bindHome],
+  map: [viewMap, bindMap],
+  play: [viewPlay, bindPlay],
+  result: [viewResult, bindResult],
+  mastery: [viewMastery, bindMastery],
+  settings: [viewSettings, bindSettings],
+};
+function render() {
+  const route = (location.hash.replace(/^#\//, '') || 'home').split('?')[0];
+  const [view, bind] = VIEWS[route] || VIEWS.home;
+  if (route !== 'play') clearInterval(examTimer);
+  const html = view();
+  if (html === null) { go('home'); return; }
+  $app.dataset.view = route;
+  $app.innerHTML = html;
+  bind();
+}
+
+// Näppäimistö: 1–4 valitsee, Enter jatkaa
+document.addEventListener('keydown', (e) => {
+  if (!session || $app.dataset.view !== 'play' || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+  const s = session;
+  const item = s.queue[s.i];
+  if (/^[1-9]$/.test(e.key)) {
+    const k = Number(e.key) - 1;
+    if (k < item.q.choices.length) { e.preventDefault(); answer(k); }
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    if (s.mode === 'exam') { if (s.i < s.queue.length - 1) { s.i++; render(); } return; }
+    if (s.state === 'question' && item.q.calcFirst && !s.revealed) { s.revealed = true; render(); }
+    else if (s.state === 'feedback') next();
+  } else if (s.mode === 'exam' && e.key === 'ArrowLeft' && s.i > 0) { s.i--; render(); }
+  else if (s.mode === 'exam' && e.key === 'ArrowRight' && s.i < s.queue.length - 1) { s.i++; render(); }
+});
+
+async function switchCourse(id) {
+  const entry = index.courses.find((c) => c.id === id) || index.courses[0];
+  ctx = await E.loadCourse(entry);
+  store.load().settings.course = ctx.id;
+  store.save();
+}
+
+async function boot() {
+  try {
+    index = await E.loadIndex();
+    await switchCourse(store.load().settings.course || index.courses[0].id);
+    window.addEventListener('hashchange', render);
+    render();
+  } catch (e) {
+    console.error(e);
+    $app.innerHTML = `<div class="boot-error"><h1>Lataus epäonnistui</h1><p>${esc(e.message)}</p><p>Käynnistä peli palvelimen kautta (esim. <code>python3 -m http.server</code>) ja avaa <code>http://localhost:8000</code>.</p></div>`;
+  }
+}
+
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('./sw.js').then((reg) => {
+    reg.addEventListener('updatefound', () => {
+      const nw = reg.installing;
+      nw?.addEventListener('statechange', () => {
+        if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+          const bar = document.createElement('div');
+          bar.className = 'toast show update';
+          bar.innerHTML = 'Uusi sisältö saatavilla. <button class="link">Päivitä</button>';
+          bar.querySelector('button').onclick = () => { updateRequested = true; nw.postMessage('skipWaiting'); };
+          document.body.appendChild(bar);
+        }
+      });
+    });
+  }).catch((e) => console.warn('Service worker ei rekisteröitynyt', e));
+  let updateRequested = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (updateRequested) { updateRequested = false; location.reload(); } });
+}
+
+boot();

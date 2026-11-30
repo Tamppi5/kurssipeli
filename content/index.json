@@ -1,0 +1,6 @@
+{
+  "courses": [
+    {"id": "ms-c2111", "code": "MS-C2111", "title": "Stochastic Processes", "file": "ms-c2111.json"},
+    {"id": "ms-c2128", "code": "MS-C2128", "title": "Prediction and Time Series Analysis", "file": "ms-c2128.json"}
+  ]
+}

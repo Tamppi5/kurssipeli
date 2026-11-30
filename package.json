@@ -1,0 +1,12 @@
+{
+  "name": "kurssipeli",
+  "private": true,
+  "type": "module",
+  "description": "Offline-oppimispeli tenttiharjoitteluun (PWA). Ei riippuvuuksia, ei build-vaihetta.",
+  "scripts": {
+    "test": "node tools/test-generators.mjs && node tools/validate.mjs",
+    "validate": "node tools/validate.mjs",
+    "build-sw": "node tools/build-sw.mjs",
+    "serve": "python3 -m http.server 8000"
+  }
+}

@@ -1,0 +1,899 @@
+{
+  "id": "ms-c2111",
+  "title": "Stochastic Processes",
+  "code": "MS-C2111",
+  "source": "Leskelä & Peltola: Lectures on Stochastic processes (2025)",
+  "topics": [
+    {"id": "t1", "name": "Markov-ketjun perusteet", "ref": "Luku 1"},
+    {"id": "t2", "name": "Tasapaino ja konvergenssi", "ref": "Luku 2"},
+    {"id": "t3", "name": "Ergodisuus ja kustannusmallit", "ref": "Luku 3"},
+    {"id": "t4", "name": "Kulkuajat ja osumatodennäköisyydet", "ref": "Luku 4"},
+    {"id": "t5", "name": "Äärettömät ketjut ja kääntyvyys", "ref": "Luku 5"},
+    {"id": "t6", "name": "Generoivat funktiot", "ref": "Luku 6"},
+    {"id": "t7", "name": "Haarautumisprosessit", "ref": "Luku 7"},
+    {"id": "t8", "name": "Poisson-prosessi", "ref": "Luku 8"},
+    {"id": "t9", "name": "Poisson-prosessin muunnelmat", "ref": "Luku 9"},
+    {"id": "t10", "name": "Jatkuva-aikaiset ketjut", "ref": "Luvut 10–11"},
+    {"id": "t11", "name": "MCMC", "ref": "Luku 12"}
+  ],
+  "generators": ["mc-nstep", "mc-path", "mc-occupancy", "mc-stationary", "mc-classify", "mc-cost", "mc-passage", "mc-hitting", "gamblers-ruin", "mc-birthdeath", "mc-return", "pgf", "branching", "poisson", "poisson-variants", "ctmc", "mcmc"],
+  "questions": [
+    {
+      "id": "t1-01", "topic": "t1", "level": 1,
+      "prompt": "Mikä väite kuvaa Markov-ominaisuutta (Markov property)?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Seuraavan tilan jakauma riippuu menneisyydestä vain nykyisen tilan kautta: $P(X_{t+1}=y\\mid X_t=x,\\,X_{t-1},\\dots,X_0)=P(x,y)$.", "ok": true, "why": ""},
+        {"t": "Tilat $X_0, X_1, X_2,\\dots$ ovat toisistaan riippumattomia.", "ok": false, "why": "Riippumattomuus on paljon vahvempi ehto. Markov-ketjussa $X_{t+1}$ riippuu $X_t$:stä, mutta ei aiemmista tiloista sen lisäksi.", "tag": "independence"},
+        {"t": "Seuraava tila riippuu koko tähänastisesta polusta $X_0,\\dots,X_t$.", "ok": false, "why": "Tämä on Markov-ominaisuuden vastakohta: historia ei tuo lisätietoa, kun nykyinen tila tunnetaan.", "tag": "misread"},
+        {"t": "Kaikilla $X_t$ on sama jakauma.", "ok": false, "why": "Tämä kuvaa stationaarista ketjua (alkujakaumana tasapainojakauma), ei Markov-ominaisuutta. Yleensä $\\mu_t$ muuttuu ajan mukana.", "tag": "misread"}
+      ],
+      "explain": "Markov-ketjun määritelmä (1.2): ehdolla nykyinen tila $X_t=x$ seuraavan tilan jakauma on rivi $P(x,\\cdot)$ riippumatta aiemmasta historiasta.",
+      "ref": "Luku 1.1, määritelmä (1.2)"
+    },
+    {
+      "id": "t1-02", "topic": "t1", "level": 1,
+      "prompt": "Mikä seuraavista pätee jokaiselle siirtymämatriisille (transition matrix) $P$?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Jokaisen rivin summa on 1.", "ok": true, "why": ""},
+        {"t": "Jokaisen sarakkeen summa on 1.", "ok": false, "why": "Rivit ja sarakkeet sekaisin. Rivi $x$ on jakauma seuraavalle tilalle, kun ollaan tilassa $x$. Sarakesummat ovat 1 vain kaksoisstokastisilla matriiseilla.", "tag": "transpose"},
+        {"t": "Kaikkien alkioiden summa on 1.", "ok": false, "why": "Kukin rivi on erikseen todennäköisyysjakauma, joten alkioiden kokonaissumma on tilojen määrä $|S|$.", "tag": "misread"},
+        {"t": "$P$ on symmetrinen: $P(x,y)=P(y,x)$.", "ok": false, "why": "Siirtymätodennäköisyydet eri suuntiin voivat olla eri suuret; symmetrisyys ei kuulu määritelmään.", "tag": "misread"}
+      ],
+      "explain": "Kaava (1.1): $0\\le P(x,y)\\le1$ ja $\\sum_{y\\in S}P(x,y)=1$ jokaisella $x$, koska ketju siirtyy varmasti johonkin tilaan.",
+      "ref": "Kaava (1.1)"
+    },
+    {
+      "id": "t1-03", "topic": "t1", "level": 2,
+      "prompt": "Kurssin merkinnöin jakauma $\\mu_t(x)=P(X_t=x)$ on rivivektori. Miten $\\mu_t$ lasketaan alkujakaumasta $\\mu_0$?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "$\\mu_t=\\mu_0P^t$", "ok": true, "why": ""},
+        {"t": "$\\mu_t=P^t\\mu_0$", "ok": false, "why": "Rivivektori kerrotaan matriisilla oikealta. $P^t\\mu_0$ vastaisi sarakevektoria ja transpoosia.", "tag": "transpose"},
+        {"t": "$\\mu_t=t\\,\\mu_0P$", "ok": false, "why": "Askelia ei lasketa yhteen; jokainen askel on uusi kertolasku matriisilla $P$.", "tag": "linear-growth"},
+        {"t": "$\\mu_t=\\mu_0^t P$", "ok": false, "why": "Potenssiin korotetaan siirtymämatriisi, ei alkujakaumaa.", "tag": "misread"}
+      ],
+      "explain": "Lause 1.5: $\\mu_t=\\mu_0\\cdot P^t$. Induktiolla $\\mu_{t+1}=\\mu_tP$.",
+      "ref": "Lause 1.5"
+    },
+    {
+      "id": "t1-04", "topic": "t1", "level": 3,
+      "prompt": "Ketjun siirtymämatriisi on $$P=\\begin{pmatrix} \\tfrac12 & \\tfrac12 \\\\ \\tfrac14 & \\tfrac34 \\end{pmatrix}$$ (tilat 1 ja 2). Laske $P(X_2=2\\mid X_0=1)$.",
+      "calcFirst": true,
+      "choices": [
+        {"t": "$\\frac{5}{8}$", "ok": true, "why": ""},
+        {"t": "$\\frac{5}{16}$", "ok": false, "why": "Transpoosi: laskit $P^2(2,1)=\\tfrac14\\cdot\\tfrac12+\\tfrac34\\cdot\\tfrac14$. Rivi on lähtötila.", "tag": "transpose"},
+        {"t": "$\\frac{1}{4}$", "ok": false, "why": "Korotit alkion potenssiin: $P(1,2)^2$. Myös polku $1\\to1\\to2$ pitää huomioida.", "tag": "elementwise-power"},
+        {"t": "$\\frac{1}{2}$", "ok": false, "why": "Laskit vain yhden askeleen $P(1,2)$.", "tag": "step-off"}
+      ],
+      "explain": "Lause 1.7: $P^2(1,2)=P(1,1)P(1,2)+P(1,2)P(2,2)=\\tfrac12\\cdot\\tfrac12+\\tfrac12\\cdot\\tfrac34=\\tfrac14+\\tfrac38=\\tfrac58$.",
+      "ref": "Lause 1.7",
+      "diagram": {"layout": "line", "nodes": ["1", "2"], "edges": [["1", "1", "1/2"], ["1", "2", "1/2"], ["2", "1", "1/4"], ["2", "2", "3/4"]]}
+    },
+    {
+      "id": "t1-05", "topic": "t1", "level": 3,
+      "prompt": "Olkoon $G_t=\\sum_{s=0}^{t-1}P^s$ esiintyvyysmatriisi (occupancy matrix). Mikä väite pitää paikkansa?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Jokaisen rivin summa on $t$.", "ok": true, "why": ""},
+        {"t": "Jokaisen rivin summa on 1, koska $G_t$ on siirtymämatriisi.", "ok": false, "why": "$G_t$ on $t$ siirtymämatriisin summa, ja jokaisen rivisumma on 1, joten rivisumma on $t$. $G_t$ ei ole siirtymämatriisi.", "tag": "misread"},
+        {"t": "Lävistäjäalkiot ovat 0, koska lähtötilaa ei lasketa käynniksi.", "ok": false, "why": "Termi $P^0=I$ laskee hetken $s=0$, joten $G_t(x,x)\\ge1$, kun $t\\ge1$.", "tag": "forgot-identity"},
+        {"t": "$G_t(x,y)$ on todennäköisyys, että ketju käy tilassa $y$ ennen hetkeä $t$.", "ok": false, "why": "$G_t(x,y)=E(N_t(y)\\mid X_0=x)$ on käyntien odotettu lukumäärä, joka voi olla suurempi kuin 1.", "tag": "prob-vs-expect"}
+      ],
+      "explain": "Lause 1.10: $G_t(x,y)=E(N_t(y)\\mid X_0=x)$. Rivisumma $\\sum_yG_t(x,y)=E(\\sum_yN_t(y))=t$, koska ketju on hetkillä $0,\\dots,t-1$ aina jossakin tilassa.",
+      "ref": "Lause 1.10"
+    },
+    {
+      "id": "t1-06", "topic": "t1", "level": 5,
+      "prompt": "Ketju alkaa jakaumasta $\\mu_0$. Mikä pätee todennäköisyydelle $P(X_0=x\\mid X_1=y)$ (ajassa taaksepäin)?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Yleensä se ei ole $P(y,x)$, vaan Bayesin kaavalla $\\mu_0(x)P(x,y)/\\mu_1(y)$.", "ok": true, "why": ""},
+        {"t": "Se on aina $P(y,x)$ Markov-ominaisuuden nojalla.", "ok": false, "why": "Markov-ominaisuus koskee eteenpäin siirtymistä. Taaksepäin ehdollistettaessa tarvitaan alkujakauma ja Bayesin kaava.", "tag": "reversed"},
+        {"t": "Se on aina $P(x,y)$.", "ok": false, "why": "$P(x,y)=P(X_1=y\\mid X_0=x)$ on ehdollinen todennäköisyys toiseen suuntaan.", "tag": "reversed"},
+        {"t": "Se on aina $\\mu_0(x)$, koska $X_0$ ja $X_1$ ovat riippumattomia.", "ok": false, "why": "$X_0$ ja $X_1$ eivät yleensä ole riippumattomia; juuri siksi tieto $X_1=y$ muuttaa $X_0$:n jakaumaa.", "tag": "independence"}
+      ],
+      "explain": "Lauseen 1.9 mukaan $P(X_0=x,X_1=y)=\\mu_0(x)P(x,y)$ ja $P(X_1=y)=\\mu_1(y)$, joten $P(X_0=x\\mid X_1=y)=\\mu_0(x)P(x,y)/\\mu_1(y)$.",
+      "ref": "Lause 1.9"
+    },
+    {
+      "id": "t2-01", "topic": "t2", "level": 1,
+      "prompt": "Mikä on tasapainojakauman (invariant distribution) $\\pi$ määritelmä?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "$\\pi P=\\pi$ ja $\\sum_x\\pi(x)=1$", "ok": true, "why": ""},
+        {"t": "$P\\pi^T=\\pi^T$", "ok": false, "why": "Sarakevektoriyhtälö $Pv=v$ toteutuu aina vakiovektorilla, koska rivisummat ovat 1. Tasapainojakauma on rivivektori: $\\pi P=\\pi$.", "tag": "transpose"},
+        {"t": "$\\pi P=0$", "ok": false, "why": "Tämä muistuttaa jatkuva-aikaisen ketjun yhtälöä $\\pi Q=0$. Diskreettiaikaisessa ketjussa $\\pi P=\\pi$.", "tag": "misread"},
+        {"t": "$\\pi(x)=P(x,x)$ kaikilla $x$", "ok": false, "why": "Tasapainojakauma ei ole lävistäjän alkioita; se ratkaistaan koko yhtälöryhmästä.", "tag": "misread"}
+      ],
+      "explain": "Määritelmä: $\\pi$ on tasapainojakauma, jos se toteuttaa tasapainoyhtälöt $\\sum_x\\pi(x)P(x,y)=\\pi(y)$ eli $\\pi P=\\pi$ ja on todennäköisyysjakauma.",
+      "ref": "Kaavat (2.1)–(2.3)"
+    },
+    {
+      "id": "t2-02", "topic": "t2", "level": 2,
+      "prompt": "Äärellinen Markov-ketju ei ole yhtenäinen (reducible). Mikä pätee varmasti?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Tasapainojakauma on olemassa, mutta se ei välttämättä ole yksikäsitteinen.", "ok": true, "why": ""},
+        {"t": "Tasapainojakaumaa ei ole.", "ok": false, "why": "Lauseen 2.1 mukaan jokaisella äärellisellä ketjulla on tasapainojakauma.", "tag": "misread"},
+        {"t": "Tasapainojakauma on aina yksikäsitteinen.", "ok": false, "why": "Esimerkiksi kahdella absorboivalla komponentilla on useita tasapainojakaumia (niiden kuperat yhdistelmät).", "tag": "misread"},
+        {"t": "Rajajakauma on olemassa ja riippumaton alkujakaumasta.", "ok": false, "why": "Rajajakauma voi riippua alkujakaumasta (mihin absorboivaan komponenttiin päädytään), ja jaksollisuus voi estää suppenemisen.", "tag": "misread"}
+      ],
+      "explain": "Lause 2.1 takaa olemassaolon jokaiselle äärelliselle ketjulle. Yksikäsitteisyys (Lause 2.8) vaatii yhtenäisyyden.",
+      "ref": "Lauseet 2.1 ja 2.8"
+    },
+    {
+      "id": "t2-03", "topic": "t2", "level": 2,
+      "prompt": "Mitkä ehdot takaavat äärelliselle ketjulle, että $\\lim_{t\\to\\infty}\\mu_t$ on olemassa ja sama kaikista alkujakaumista?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Yhtenäinen ja jaksoton (irreducible and aperiodic).", "ok": true, "why": ""},
+        {"t": "Yhtenäisyys riittää.", "ok": false, "why": "Jaksollinen yhtenäinen ketju (esim. vuorottelu $1\\to2\\to1$) ei suppene, vaikka tasapainojakauma on yksikäsitteinen.", "tag": "assumed-aperiodic"},
+        {"t": "Jaksottomuus riittää.", "ok": false, "why": "Jaksottomalla ketjulla raja on olemassa (Lause 2.14, kohta 1), mutta se voi riippua alkujakaumasta, jos ketju ei ole yhtenäinen.", "tag": "misread"},
+        {"t": "Riittää, että tasapainojakauma on olemassa.", "ok": false, "why": "Tasapainojakauma on olemassa jokaisella äärellisellä ketjulla (Lause 2.1), mutta konvergenssi vaatii lisäehtoja.", "tag": "misread"}
+      ],
+      "explain": "Konvergenssilause (Lause 2.14): jaksottomuus takaa rajan olemassaolon, ja yhtenäisyys lisäksi sen, että raja on yksikäsitteinen tasapainojakauma alkujakaumasta riippumatta.",
+      "ref": "Lause 2.14"
+    },
+    {
+      "id": "t2-04", "topic": "t2", "level": 3,
+      "prompt": "Ketju vuorottelee deterministisesti: $P(1,2)=P(2,1)=1$. Mikä väite pitää paikkansa?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Tasapainojakauma $(\\tfrac12,\\tfrac12)$ on olemassa, mutta $P^t(1,1)$ ei suppene.", "ok": true, "why": ""},
+        {"t": "Tasapainojakaumaa ei ole, koska ketju on jaksollinen.", "ok": false, "why": "Jaksollisuus estää suppenemisen, ei tasapainojakauman olemassaoloa. $(\\tfrac12,\\tfrac12)P=(\\tfrac12,\\tfrac12)$.", "tag": "misread"},
+        {"t": "$P^t(1,1)\\to\\tfrac12$, kun $t\\to\\infty$.", "ok": false, "why": "$P^t(1,1)$ vuorottelee arvojen 0 ja 1 välillä eikä suppene.", "tag": "assumed-aperiodic"},
+        {"t": "Rajajakauma on $(\\tfrac12,\\tfrac12)$ mistä tahansa alkujakaumasta.", "ok": false, "why": "Alkutilasta 1 jakauma vuorottelee $(1,0),(0,1),\\dots$ eikä suppene. Vain alkujakaumasta $(\\tfrac12,\\tfrac12)$ jakauma pysyy vakiona.", "tag": "assumed-aperiodic"}
+      ],
+      "explain": "Ketju on yhtenäinen, joten tasapainojakauma on yksikäsitteinen (Lause 2.8): $(\\tfrac12,\\tfrac12)$. Jakso on 2, joten Lauseen 2.14 jaksottomuusehto ei täyty, eikä $P^t$ suppene.",
+      "ref": "Lauseet 2.8 ja 2.14",
+      "diagram": {"layout": "line", "nodes": ["1", "2"], "edges": [["1", "2", "1"], ["2", "1", "1"]]}
+    },
+    {
+      "id": "t2-05", "topic": "t2", "level": 3,
+      "prompt": "Yhtenäisen ketjun tilassa 1 on silmukka: $P(1,1)>0$. Mikä on ketjun tilojen jakso (period)?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Kaikkien tilojen jakso on 1.", "ok": true, "why": ""},
+        {"t": "Vain tilan 1 jakso on varmasti 1; muiden jakso voi olla eri.", "ok": false, "why": "Yhtenäisessä ketjussa kaikilla tiloilla on sama jakso (Luku 2.4).", "tag": "misread"},
+        {"t": "Jakso on lyhimmän tilan 1 kautta kulkevan, muun kuin silmukan, syklin pituus.", "ok": false, "why": "Silmukka antaa paluuajan 1, joten paluuaikojen syt on 1.", "tag": "one-cycle"},
+        {"t": "Jaksoa ei voi päätellä ilman koko siirtymämatriisia.", "ok": false, "why": "Silmukka $P(1,1)>0$ riittää: tilan 1 jakso on 1, ja yhtenäisyyden vuoksi kaikkien tilojen.", "tag": "misread"}
+      ],
+      "explain": "Jos $P(x,x)>0$, paluuaikojen joukko sisältää kaikki $t\\ge1$, joten jakso on 1. Yhtenäisessä ketjussa jakso on kaikille tiloille sama, joten ketju on jaksoton.",
+      "ref": "Luku 2.4"
+    },
+    {
+      "id": "t2-06", "topic": "t2", "level": 4,
+      "prompt": "Ketju liikkuu syklillä $1\\to2\\to3\\to4\\to1$ niin, että se siirtyy kumpaankin naapuriin todennäköisyydellä $\\tfrac12$ (kuva). Mikä on tilan 1 jakso?",
+      "calcFirst": true,
+      "choices": [
+        {"t": "$2$", "ok": true, "why": ""},
+        {"t": "$4$", "ok": false, "why": "Luit jakson yhdestä syklistä (kierros ympäri). Myös edestakainen paluu $1\\to2\\to1$ (2 askelta) on mahdollinen.", "tag": "one-cycle"},
+        {"t": "$1$", "ok": false, "why": "Ketjussa ei ole silmukoita, ja kaikki paluuajat ovat parillisia (tilat jakautuvat parillisiin ja parittomiin).", "tag": "assumed-aperiodic"},
+        {"t": "Jaksoa ei ole määritelty.", "ok": false, "why": "Paluuaikojen joukko on epätyhjä ($\\{2,4,6,\\dots\\}$), joten jakso on määritelty.", "tag": "misread"}
+      ],
+      "explain": "Paluuajat tilaan 1 ovat $2,4,6,\\dots$ (jokainen askel vaihtaa parillisuutta). Niiden syt on 2.",
+      "ref": "Luku 2.4 (jakson määritelmä)",
+      "diagram": {"layout": "circle", "nodes": ["1", "2", "3", "4"], "edges": [["1", "2", "1/2"], ["2", "1", "1/2"], ["2", "3", "1/2"], ["3", "2", "1/2"], ["3", "4", "1/2"], ["4", "3", "1/2"], ["4", "1", "1/2"], ["1", "4", "1/2"]]}
+    },
+    {
+      "id": "t2-07", "topic": "t2", "level": 5,
+      "prompt": "Yhtenäisen ketjun siirtymämatriisin $P$ kaikki sarakesummat ovat myös 1 (kaksoisstokastinen, doubly stochastic). Tiloja on $n$. Mikä on tasapainojakauma?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Tasajakauma $\\pi(x)=1/n$.", "ok": true, "why": ""},
+        {"t": "Sitä ei voi päätellä ilman matriisin alkioita.", "ok": false, "why": "Sarakesummaehto riittää: tasajakauma toteuttaa tasapainoyhtälöt, ja yhtenäisyys takaa yksikäsitteisyyden.", "tag": "misread"},
+        {"t": "$\\pi(x)\\propto P(x,x)$", "ok": false, "why": "Lävistäjän alkiot eivät määrää tasapainoa.", "tag": "misread"},
+        {"t": "Se riippuu siitä, onko ketju jaksoton.", "ok": false, "why": "Jaksollisuus vaikuttaa suppenemiseen, ei tasapainojakaumaan (Lause 2.8).", "tag": "misread"}
+      ],
+      "explain": "Tasajakaumalle $(\\pi P)(y)=\\sum_x\\tfrac1nP(x,y)=\\tfrac1n$, koska sarakesumma on 1. Yhtenäisyyden vuoksi tasapainojakauma on yksikäsitteinen (Lause 2.8).",
+      "ref": "Kaava (2.1), Lause 2.8"
+    },
+    {
+      "id": "t3-01", "topic": "t3", "level": 1,
+      "prompt": "Ketju on yhtenäinen mutta jaksollinen. Mitä aikakeskiarvolle $\\frac1t\\sum_{s=0}^{t-1}\\phi(X_s)$ tapahtuu, kun $t\\to\\infty$?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Se suppenee todennäköisyydellä 1 arvoon $\\sum_y\\pi(y)\\phi(y)$.", "ok": true, "why": ""},
+        {"t": "Se ei suppene, koska ketju on jaksollinen.", "ok": false, "why": "Aikakeskiarvo tasoittaa jaksollisuuden. Ergodilause vaatii vain yhtenäisyyden.", "tag": "assumed-aperiodic"},
+        {"t": "Se suppenee arvoon $\\phi(X_0)$.", "ok": false, "why": "Alkutila vaikuttaa vain äärelliseen määrään termejä, ei raja-arvoon.", "tag": "initial-state"},
+        {"t": "Se suppenee, mutta raja riippuu alkutilasta.", "ok": false, "why": "Lause 3.1: raja on sama alkutilasta riippumatta.", "tag": "initial-state"}
+      ],
+      "explain": "Ergodilause (Lause 3.1) yhtenäiselle äärelliselle ketjulle: $\\frac1t\\sum_{s=0}^{t-1}\\phi(X_s)\\to\\sum_y\\pi(y)\\phi(y)$ todennäköisyydellä 1 alkutilasta riippumatta. Jaksollisuus ei haittaa.",
+      "ref": "Lause 3.1"
+    },
+    {
+      "id": "t3-02", "topic": "t3", "level": 2,
+      "prompt": "Säämallissa poutapäivää (tila 1) seuraa sadepäivä todennäköisyydellä $\\tfrac15$, ja sadepäivää (tila 2) seuraa poutapäivä todennäköisyydellä $\\tfrac35$. Kuinka suuri osuus päivistä on pitkällä aikavälillä sateisia?",
+      "calcFirst": true,
+      "choices": [
+        {"t": "$\\frac14$", "ok": true, "why": ""},
+        {"t": "$\\frac34$", "ok": false, "why": "Laskit poutapäivien osuuden $\\pi(1)$ tai käytit painoja väärin päin.", "tag": "reversed-weights"},
+        {"t": "$\\frac15$", "ok": false, "why": "Luit siirtymätodennäköisyyden $P(1,2)$. Osuus on tasapainojakauman arvo $\\pi(2)$.", "tag": "misread"},
+        {"t": "$\\frac12$", "ok": false, "why": "Oletit tasajakauman.", "tag": "uniform"}
+      ],
+      "explain": "Tasapainossa $\\pi(1)\\cdot\\tfrac15=\\pi(2)\\cdot\\tfrac35$, joten $\\pi(1)=3\\pi(2)$ ja $\\pi=(\\tfrac34,\\tfrac14)$. Lauseen 3.3 mukaan sadepäivien osuus lähestyy arvoa $\\pi(2)=\\tfrac14$.",
+      "ref": "Lause 3.3",
+      "diagram": {"layout": "line", "nodes": ["1", "2"], "edges": [["1", "1", "4/5"], ["1", "2", "1/5"], ["2", "1", "3/5"], ["2", "2", "2/5"]]}
+    },
+    {
+      "id": "t3-03", "topic": "t3", "level": 2,
+      "prompt": "Markov-additiivisessa prosessissa $V_t=\\sum_{s=0}^{t-1}C_s(X_s)$. Minkä hetkien kustannukset sisältyvät summaan $V_3$?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Hetkien $0,1,2$", "ok": true, "why": ""},
+        {"t": "Hetkien $1,2,3$", "ok": false, "why": "Summa alkaa hetkestä $s=0$ ja päättyy hetkeen $t-1=2$.", "tag": "step-off"},
+        {"t": "Hetkien $0,1,2,3$", "ok": false, "why": "Yläraja on $t-1$, joten hetki 3 ei kuulu summaan.", "tag": "step-off"},
+        {"t": "Vain hetken 3", "ok": false, "why": "$V_t$ on kumulatiivinen summa, ei yksittäisen hetken kustannus.", "tag": "misread"}
+      ],
+      "explain": "Määritelmän mukaan $V_t=\\sum_{s=0}^{t-1}C_s(X_s)$ ja $V_0=0$, joten $V_3$ sisältää hetket $0,1,2$.",
+      "ref": "Luku 3.3 (Markov-additiivinen prosessi)"
+    },
+    {
+      "id": "t3-04", "topic": "t3", "level": 3,
+      "prompt": "Ketjun siirtymämatriisi on $$P=\\begin{pmatrix} \\tfrac34 & \\tfrac14 \\\\ \\tfrac12 & \\tfrac12 \\end{pmatrix}$$ ja tilakohtaiset kustannukset ovat $c=(3,9)$ euroa aika-askelta kohden. Ketju alkaa tilasta 1. Laske pitkän aikavälin keskikustannus $\\lim_{t\\to\\infty}\\frac1tE(V_t)$.",
+      "calcFirst": true,
+      "choices": [
+        {"t": "$5$", "ok": true, "why": ""},
+        {"t": "$6$", "ok": false, "why": "Laskit tavallisen keskiarvon $(3+9)/2$. Kustannukset painotetaan tasapainojakaumalla.", "tag": "plain-average"},
+        {"t": "$7$", "ok": false, "why": "Painot väärin päin: $\\tfrac13\\cdot3+\\tfrac23\\cdot9$.", "tag": "reversed-weights"},
+        {"t": "$3$", "ok": false, "why": "Pitkän aikavälin keskiarvo ei riipu alkutilasta (Lause 3.8).", "tag": "initial-state"}
+      ],
+      "explain": "Tasapaino: $\\pi(1)\\cdot\\tfrac14=\\pi(2)\\cdot\\tfrac12$, joten $\\pi=(\\tfrac23,\\tfrac13)$. Lause 3.8: $\\pi\\cdot c=\\tfrac23\\cdot3+\\tfrac13\\cdot9=2+3=5$.",
+      "ref": "Lause 3.8"
+    },
+    {
+      "id": "t3-05", "topic": "t3", "level": 4,
+      "prompt": "Miksi Lauseessa 3.8 ($\\lim\\frac1tE(V_t)=\\pi\\cdot c$) oletetaan, että ketju on yhtenäinen?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Muuten raja voi riippua alkutilasta (eri absorboivat komponentit) eikä $\\pi$ ole yksikäsitteinen.", "ok": true, "why": ""},
+        {"t": "Jotta ketju olisi jaksoton.", "ok": false, "why": "Yhtenäisyys ei takaa jaksottomuutta, eikä aikakeskiarvo tarvitse jaksottomuutta.", "tag": "assumed-aperiodic"},
+        {"t": "Jotta kustannukset olisivat positiivisia.", "ok": false, "why": "Kustannusten merkillä ei ole tekemistä yhtenäisyyden kanssa; myös voitot (negatiiviset kustannukset) käyvät.", "tag": "misread"},
+        {"t": "Jotta $V_t$ olisi äärellinen jokaisella $t$.", "ok": false, "why": "Äärellisessä tila-avaruudessa $V_t$ on aina äärellinen.", "tag": "misread"}
+      ],
+      "explain": "Epäyhtenäisellä ketjulla voi olla useita absorboivia komponentteja, joissa keskikustannukset ovat eri suuret. Silloin raja riippuu siitä, mihin komponenttiin ketju päätyy.",
+      "ref": "Lause 3.8"
+    },
+    {
+      "id": "t3-06", "topic": "t3", "level": 5,
+      "prompt": "Ketjun siirtymämatriisi on $$P=\\begin{pmatrix} \\tfrac12 & \\tfrac12 \\\\ \\tfrac13 & \\tfrac23 \\end{pmatrix}$$ ja kustannukset ovat $c=(6,3)$. Laske $E(V_1\\mid X_0=2)$, missä $V_t=\\sum_{s=0}^{t-1}c(X_s)$.",
+      "calcFirst": true,
+      "choices": [
+        {"t": "$3$", "ok": true, "why": ""},
+        {"t": "$4$", "ok": false, "why": "Laskit hetken 1 odotetun kustannuksen $(Pc)(2)$. $V_1$ sisältää vain hetken 0.", "tag": "step-off"},
+        {"t": "$7$", "ok": false, "why": "Laskit hetket 0 ja 1. $V_1$ sisältää vain hetken 0.", "tag": "step-off"},
+        {"t": "$\\frac{21}{5}$", "ok": false, "why": "Käytit pitkän aikavälin keskiarvoa $\\pi c$. Yhden askeleen summa on alkutilan kustannus.", "tag": "long-run-approx"}
+      ],
+      "explain": "$V_1=c(X_0)$, joten $E(V_1\\mid X_0=2)=c(2)=3$. (Lauseessa 3.6 $G_1=P^0=I$.)",
+      "ref": "Lause 3.6"
+    },
+    {
+      "id": "t4-01", "topic": "t4", "level": 1,
+      "prompt": "Kurssin merkinnöin $T_A=\\min\\{t\\ge0: X_t\\in A\\}$. Mikä on $k_A(x)=E(T_A\\mid X_0=x)$, kun $x\\in A$?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "$0$", "ok": true, "why": ""},
+        {"t": "$1$", "ok": false, "why": "Sekoitit positiiviseen kulkuaikaan $T_A^+=\\min\\{t\\ge1:X_t\\in A\\}$. $T_A$ sallii hetken $t=0$.", "tag": "off-by-one"},
+        {"t": "$\\infty$", "ok": false, "why": "Ketju on jo joukossa $A$ hetkellä 0.", "tag": "misread"},
+        {"t": "$1/\\pi(x)$", "ok": false, "why": "$1/\\pi(x)$ on odotettu paluuaika $E(T_x^+\\mid X_0=x)$, ei kulkuaika joukkoon, jossa jo ollaan.", "tag": "misread"}
+      ],
+      "explain": "Koska $X_0=x\\in A$, minimi saavutetaan hetkellä $t=0$, joten $T_A=0$ ja $k_A(x)=0$ (Lause 4.1).",
+      "ref": "Kaava (4.1), Lause 4.1"
+    },
+    {
+      "id": "t4-02", "topic": "t4", "level": 2,
+      "prompt": "Ensiaskelyhtälöt (first-step analysis) kulkuajoille: mikä on oikea yhtälö, kun $x\\notin A$?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "$k_A(x)=1+\\sum_yP(x,y)k_A(y)$", "ok": true, "why": ""},
+        {"t": "$k_A(x)=\\sum_yP(x,y)k_A(y)$", "ok": false, "why": "Termi $+1$ unohtui: ensimmäinen askel kuluttaa aikayksikön. Ilman sitä ratkaisu olisi nolla.", "tag": "forgot-plus-one"},
+        {"t": "$k_A(x)=1+\\sum_yP(y,x)k_A(y)$", "ok": false, "why": "Transpoosi: ensimmäinen askel otetaan tilasta $x$, eli rivi $P(x,\\cdot)$.", "tag": "transpose"},
+        {"t": "$k_A(x)=\\sum_yP(x,y)(1+k_A(y))-1$", "ok": false, "why": "Sievennettynä tämä on $\\sum_yP(x,y)k_A(y)$, eli $+1$ puuttuu.", "tag": "forgot-plus-one"}
+      ],
+      "explain": "Lause 4.1: ehdollistetaan ensimmäiseen askeleeseen. Askel kestää yhden aikayksikön, ja sen jälkeen jäljellä oleva odotettu aika on $k_A(X_1)$.",
+      "ref": "Lause 4.1"
+    },
+    {
+      "id": "t4-03", "topic": "t4", "level": 3,
+      "prompt": "Ketjussa (kuva) $P(1,2)=1$, $P(2,1)=P(2,3)=\\tfrac12$ ja tila 3 on absorboiva. Olkoon $A=\\{3\\}$. Laske $k_A(1)$.",
+      "calcFirst": true,
+      "choices": [
+        {"t": "$4$", "ok": true, "why": ""},
+        {"t": "$2$", "ok": false, "why": "Laskit lyhimmän polun $1\\to2\\to3$ pituuden. Ketju voi palata tilaan 1 monta kertaa.", "tag": "shortest-path"},
+        {"t": "$3$", "ok": false, "why": "Tämä on $k_A(2)$ eli väärä lähtötila.", "tag": "wrong-start"},
+        {"t": "$5$", "ok": false, "why": "Laskit vierailtujen tilojen määrän askelten sijaan (yksi liikaa).", "tag": "off-by-one"}
+      ],
+      "explain": "Yhtälöt: $k(1)=1+k(2)$ ja $k(2)=1+\\tfrac12k(1)$. Sijoitus: $k(2)=1+\\tfrac12(1+k(2))$, joten $\\tfrac12k(2)=\\tfrac32$ ja $k(2)=3$. Siis $k(1)=4$.",
+      "ref": "Lause 4.1",
+      "diagram": {"layout": "line", "nodes": ["1", "2", "3"], "edges": [["1", "2", "1"], ["2", "1", "1/2"], ["2", "3", "1/2"], ["3", "3", "1"]]}
+    },
+    {
+      "id": "t4-04", "topic": "t4", "level": 3,
+      "prompt": "Reilu peli ($p=\\tfrac12$): pelaajalla on $x=2$ euroa ja tavoite on $M=5$ euroa. Millä todennäköisyydellä hän saavuttaa tavoitteen ennen vararikkoa?",
+      "calcFirst": true,
+      "choices": [
+        {"t": "$\\frac25$", "ok": true, "why": ""},
+        {"t": "$\\frac35$", "ok": false, "why": "Laskit vararikon todennäköisyyden $1-x/M$.", "tag": "complement"},
+        {"t": "$\\frac12$", "ok": false, "why": "Reilussa pelissä onnistumisen todennäköisyys riippuu lähtövarallisuudesta: $x/M$.", "tag": "uniform"},
+        {"t": "$\\frac18$", "ok": false, "why": "Laskit kolmen peräkkäisen voiton todennäköisyyden. Tavoitteeseen voi päästä myös häviöiden kautta.", "tag": "p-power"}
+      ],
+      "explain": "Lause 4.7, $p=\\tfrac12$: $h(x)=x/M=2/5$.",
+      "ref": "Lause 4.7"
+    },
+    {
+      "id": "t4-05", "topic": "t4", "level": 4,
+      "prompt": "Reilu peli ($p=\\tfrac12$) tiloilla $\\{0,\\dots,M\\}$, $M=6$. Pelaaja aloittaa tilasta $x=2$. Mikä on pelin odotettu kesto $E(T_{\\{0,M\\}}\\mid X_0=2)$?",
+      "calcFirst": true,
+      "choices": [
+        {"t": "$8$", "ok": true, "why": ""},
+        {"t": "$2$", "ok": false, "why": "Laskit lyhimmän polun pituuden (kaksi häviötä peräkkäin).", "tag": "shortest-path"},
+        {"t": "$12$", "ok": false, "why": "Laskit $xM$. Oikea kaava on $(M-x)x$.", "tag": "misread"},
+        {"t": "$4$", "ok": false, "why": "Laskit etäisyyden ylärajaan $M-x$.", "tag": "shortest-path"}
+      ],
+      "explain": "Esimerkki 4.9: symmetrisessä tapauksessa $k(x)=(M-x)x=4\\cdot2=8$. Sen voi tarkistaa ensiaskelyhtälöistä $k(x)=1+\\tfrac12k(x-1)+\\tfrac12k(x+1)$, $k(0)=k(M)=0$.",
+      "ref": "Esimerkki 4.9"
+    },
+    {
+      "id": "t4-06", "topic": "t4", "level": 5,
+      "prompt": "Reilu peli ($p=\\tfrac12$), lähtövarallisuus $x=10$. Mitä tapahtuu todennäköisyydelle saavuttaa tavoite $M$ ennen vararikkoa, kun $M\\to\\infty$?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Se lähestyy nollaa.", "ok": true, "why": ""},
+        {"t": "Se lähestyy arvoa $\\tfrac12$, koska peli on reilu.", "ok": false, "why": "Reiluus ei tarkoita, että lopputulokset olisivat yhtä todennäköisiä: $h(x)=x/M$ riippuu tavoitteesta.", "tag": "uniform"},
+        {"t": "Se lähestyy ykköstä, koska peli jatkuu loputtomiin.", "ok": false, "why": "Vararikko tulee lähes varmasti ennen kaukaista tavoitetta.", "tag": "misread"},
+        {"t": "Se pysyy vakiona $\\tfrac{10}{11}$.", "ok": false, "why": "Kaava $x/M$ riippuu $M$:stä ja pienenee sen kasvaessa.", "tag": "misread"}
+      ],
+      "explain": "Lause 4.7: $h(x)=x/M=10/M\\to0$. Kun $p\\le\\tfrac12$, ahne pelaaja joutuu lähes varmasti vararikkoon.",
+      "ref": "Lause 4.7"
+    },
+    {
+      "id": "t5-01", "topic": "t5", "level": 1,
+      "prompt": "Mitkä ovat pareittaiset tasapainoyhtälöt (detailed balance equations)?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "$\\pi(x)P(x,y)=\\pi(y)P(y,x)$ kaikilla $x,y$", "ok": true, "why": ""},
+        {"t": "$P(x,y)=P(y,x)$ kaikilla $x,y$", "ok": false, "why": "Symmetrisyys on erikoistapaus (tasajakaumalle). Yleensä virrat tasapainottuvat painojen $\\pi$ kanssa.", "tag": "misread"},
+        {"t": "$\\pi(x)P(y,x)=\\pi(y)P(x,y)$ kaikilla $x,y$", "ok": false, "why": "Indeksit väärin päin: virta tilasta $x$ tilaan $y$ on $\\pi(x)P(x,y)$.", "tag": "reversed"},
+        {"t": "$\\sum_x\\pi(x)P(x,y)=\\pi(y)$ kaikilla $y$", "ok": false, "why": "Nämä ovat tavalliset tasapainoyhtälöt $\\pi P=\\pi$, jotka ovat heikompi ehto.", "tag": "misread"}
+      ],
+      "explain": "Kaava (5.11): ketju on $\\pi$-kääntyvä, jos todennäköisyysvirta jokaisen tilaparin välillä on sama molempiin suuntiin.",
+      "ref": "Kaava (5.11)"
+    },
+    {
+      "id": "t5-02", "topic": "t5", "level": 2,
+      "prompt": "Mikä väite kääntyvyydestä (reversibility) pitää paikkansa?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Jos $P$ on $\\pi$-kääntyvä, $\\pi$ on tasapainojakauma. Käänteinen ei yleensä päde.", "ok": true, "why": ""},
+        {"t": "Jokainen tasapainojakauma toteuttaa pareittaiset tasapainoyhtälöt.", "ok": false, "why": "Pareittaiset yhtälöt ovat vahvempi ehto. Esimerkiksi yhteen suuntaan kiertävä sykli $1\\to2\\to3\\to1$ ei ole kääntyvä, vaikka tasajakauma on tasapaino.", "tag": "reversed"},
+        {"t": "Kääntyvä ketju on aina jaksoton.", "ok": false, "why": "Esimerkiksi ketju $P(1,2)=P(2,1)=1$ on kääntyvä tasajakauman suhteen mutta jaksollinen.", "tag": "misread"},
+        {"t": "Kääntyvyys tarkoittaa, että $P$ on symmetrinen.", "ok": false, "why": "Kääntyvyys koskee painotettuja virtoja $\\pi(x)P(x,y)$, ei matriisin symmetriaa.", "tag": "misread"}
+      ],
+      "explain": "Lause 5.7: pareittaisista yhtälöistä seuraa $\\pi P=\\pi$ summaamalla. Pareittaiset yhtälöt ovat kuitenkin vahvempi ehto kuin tasapainoyhtälöt.",
+      "ref": "Lause 5.7"
+    },
+    {
+      "id": "t5-03", "topic": "t5", "level": 2,
+      "prompt": "Syntymis-kuolemisketjulla (birth–death chain) on tasapainojakauma $\\pi$. Mikä pätee?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Ketju on $\\pi$-kääntyvä, joten $\\pi$ saadaan pareittaisista yhtälöistä $\\pi(x)P(x,x+1)=\\pi(x+1)P(x+1,x)$.", "ok": true, "why": ""},
+        {"t": "$\\pi$ on aina tasajakauma.", "ok": false, "why": "Tasajakauma on tasapaino vain erikoistapauksissa; yleensä $\\pi$ riippuu siirtymien suhteista.", "tag": "uniform"},
+        {"t": "Ketju on kääntyvä vain, jos se on jaksoton.", "ok": false, "why": "Lause 5.9 ei oleta jaksottomuutta.", "tag": "misread"},
+        {"t": "Pareittaiset yhtälöt eivät päde, koska ketju voi pysyä paikallaan.", "ok": false, "why": "Paikallaan pysyminen ($x=y$) toteuttaa pareittaisen yhtälön triviaalisti.", "tag": "misread"}
+      ],
+      "explain": "Lause 5.9: jos syntymis-kuolemisketjulla on tasapainojakauma, se on kääntyvä. Siksi $\\pi$ saadaan ketjuttamalla suhteita $\\pi(x+1)/\\pi(x)=P(x,x+1)/P(x+1,x)$.",
+      "ref": "Lause 5.9"
+    },
+    {
+      "id": "t5-04", "topic": "t5", "level": 3,
+      "prompt": "Satunnaiskävely joukossa $\\mathbb N_0=\\{0,1,2,\\dots\\}$ siirtyy ylös todennäköisyydellä $p$ ja alas todennäköisyydellä $1-p$ (tilassa 0 se pysyy paikallaan todennäköisyydellä $1-p$). Milloin sillä on tasapainojakauma?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Vain kun $p<\\tfrac12$.", "ok": true, "why": ""},
+        {"t": "Kun $p\\le\\tfrac12$.", "ok": false, "why": "Kun $p=\\tfrac12$, ketju on palautuva, mutta painot $\\pi(x)\\propto1$ eivät normitu: tasapainojakaumaa ei ole.", "tag": "misread"},
+        {"t": "Kaikilla $p\\in(0,1)$, koska ketju on yhtenäinen.", "ok": false, "why": "Äärettömässä tila-avaruudessa yhtenäisyys ei takaa tasapainojakaumaa; ketju voi karata äärettömyyteen.", "tag": "misread"},
+        {"t": "Vain kun $p>\\tfrac12$.", "ok": false, "why": "Väärin päin: kun $p>\\tfrac12$, ketju ajautuu ylöspäin eikä palaa (väistyvä).", "tag": "reversed"}
+      ],
+      "explain": "Pareittaisista yhtälöistä $\\pi(x)=(p/(1-p))^x\\pi(0)$. Normitus onnistuu vain, kun $p/(1-p)<1$ eli $p<\\tfrac12$. Silloin $\\pi$ on geometrinen jakauma (Luku 5.6.1, Taulukko 1).",
+      "ref": "Luku 5.6.1, Taulukko 1"
+    },
+    {
+      "id": "t5-05", "topic": "t5", "level": 4,
+      "prompt": "Yhtenäisellä ketjulla numeroituvassa tila-avaruudessa on tasapainojakauma $\\pi$. Mikä pätee varmasti?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Kaikki tilat ovat palautuvia (recurrent), ja $\\pi(y)>0$ kaikilla $y$.", "ok": true, "why": ""},
+        {"t": "Jokin tila voi silti olla väistyvä.", "ok": false, "why": "Lause 5.4: yhtenäisellä ketjulla, jolla on tasapainojakauma, kaikki tilat ovat palautuvia.", "tag": "misread"},
+        {"t": "Ketju on jaksoton.", "ok": false, "why": "Tasapainojakauman olemassaolo ei takaa jaksottomuutta.", "tag": "assumed-aperiodic"},
+        {"t": "$\\pi$ on tasajakauma.", "ok": false, "why": "Äärettömässä tila-avaruudessa tasajakaumaa ei edes ole olemassa.", "tag": "uniform"}
+      ],
+      "explain": "Lause 5.4: tällöin $\\pi(y)>0$ kaikilla $y$, kaikki tilat ovat palautuvia, ja ketju käy jokaisessa tilassa äärettömän monta kertaa todennäköisyydellä 1.",
+      "ref": "Lause 5.4"
+    },
+    {
+      "id": "t5-06", "topic": "t5", "level": 5,
+      "prompt": "Symmetrinen satunnaiskävely joukossa $\\mathbb N_0$ ($p=\\tfrac12$). Mikä pätee?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Se on palautuva, mutta sillä ei ole tasapainojakaumaa.", "ok": true, "why": ""},
+        {"t": "Se on väistyvä, koska sillä ei ole tasapainojakaumaa.", "ok": false, "why": "Palautuvuus ei vaadi tasapainojakaumaa. Kävely palaa nollaan todennäköisyydellä 1, mutta odotettu paluuaika on ääretön.", "tag": "misread"},
+        {"t": "Sillä on tasapainojakauma, koska se on palautuva.", "ok": false, "why": "Palautuvuus ei riitä äärettömässä tila-avaruudessa: painot $\\pi(x)\\propto1$ eivät normitu.", "tag": "misread"},
+        {"t": "Se on jaksollinen, joten mitään ei voi sanoa.", "ok": false, "why": "Koska $P(0,0)=\\tfrac12>0$, ketju on jaksoton.", "tag": "misread"}
+      ],
+      "explain": "Taulukko 1: kun $p=\\tfrac12$, kävely on yhtenäinen, jaksoton ja palautuva, mutta tasapainojakaumaa ei ole (odotettu paluuaika on ääretön).",
+      "ref": "Luku 5.6, Taulukko 1"
+    },
+    {
+      "id": "t6-01", "topic": "t6", "level": 1,
+      "prompt": "Mikä on todennäköisyydet generoivan funktion (probability generating function) arvo $\\varphi_Y(1)$?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "$1$", "ok": true, "why": ""},
+        {"t": "$E(Y)$", "ok": false, "why": "$E(Y)$ on derivaatta $\\varphi_Y'(1)$, ei arvo.", "tag": "value-not-derivative"},
+        {"t": "$P(Y=0)$", "ok": false, "why": "$P(Y=0)=\\varphi_Y(0)$.", "tag": "wrong-point"},
+        {"t": "$0$", "ok": false, "why": "$\\varphi_Y(1)=\\sum_kP(Y=k)=1$.", "tag": "misread"}
+      ],
+      "explain": "Lemma 6.3: $\\varphi_Y(1)=\\sum_kp_k\\cdot1^k=1$ ja $\\varphi_Y(0)=P(Y=0)$.",
+      "ref": "Lemma 6.3"
+    },
+    {
+      "id": "t6-02", "topic": "t6", "level": 2,
+      "prompt": "Milloin pätee $\\varphi_{Y_1+Y_2}(s)=\\varphi_{Y_1}(s)\\,\\varphi_{Y_2}(s)$?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Kun $Y_1$ ja $Y_2$ ovat riippumattomia.", "ok": true, "why": ""},
+        {"t": "Kun $Y_1$ ja $Y_2$ ovat samoin jakautuneita.", "ok": false, "why": "Sama jakauma ei riitä: tarvitaan riippumattomuus, jotta $E(s^{Y_1}s^{Y_2})=E(s^{Y_1})E(s^{Y_2})$.", "tag": "independence"},
+        {"t": "Aina.", "ok": false, "why": "Esimerkiksi kun $Y_2=Y_1$, $\\varphi_{2Y_1}(s)=\\varphi_{Y_1}(s^2)$, mikä ei yleensä ole $\\varphi_{Y_1}(s)^2$.", "tag": "misread"},
+        {"t": "Kun $E(Y_1)=E(Y_2)$.", "ok": false, "why": "Odotusarvot eivät ratkaise; tarvitaan riippumattomuus.", "tag": "misread"}
+      ],
+      "explain": "Lause 6.8: riippumattomille $E(s^{Y_1+Y_2})=E(s^{Y_1})E(s^{Y_2})$.",
+      "ref": "Lause 6.8"
+    },
+    {
+      "id": "t6-03", "topic": "t6", "level": 2,
+      "prompt": "Mikä on Poisson-jakauman $Y\\sim\\mathrm{Poi}(\\lambda)$ todennäköisyydet generoiva funktio?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "$e^{\\lambda(s-1)}$", "ok": true, "why": ""},
+        {"t": "$e^{\\lambda s}$", "ok": false, "why": "Tekijä $e^{-\\lambda}$ unohtui; silloin $\\varphi(1)=e^\\lambda\\neq1$.", "tag": "missing-factor"},
+        {"t": "$e^{-\\lambda(s-1)}$", "ok": false, "why": "Etumerkki väärin: $\\sum_ke^{-\\lambda}\\frac{(\\lambda s)^k}{k!}=e^{-\\lambda}e^{\\lambda s}$.", "tag": "misread"},
+        {"t": "$\\lambda^se^{-\\lambda}$", "ok": false, "why": "Sekoitit pistetodennäköisyyden kaavaan. Generoiva funktio on summa $\\sum_kp_ks^k$.", "tag": "misread"}
+      ],
+      "explain": "Esimerkki 6.6: $\\varphi_Y(s)=\\sum_ke^{-\\lambda}\\frac{(\\lambda s)^k}{k!}=e^{-\\lambda}e^{\\lambda s}=e^{\\lambda(s-1)}$.",
+      "ref": "Esimerkki 6.6"
+    },
+    {
+      "id": "t6-04", "topic": "t6", "level": 3,
+      "prompt": "$Y_1\\sim\\mathrm{Poi}(2)$ ja $Y_2\\sim\\mathrm{Poi}(3)$ ovat riippumattomia. Mikä on summan $Y_1+Y_2$ jakauma?",
+      "calcFirst": true,
+      "choices": [
+        {"t": "$\\mathrm{Poi}(5)$", "ok": true, "why": ""},
+        {"t": "$\\mathrm{Poi}(6)$", "ok": false, "why": "Kerroit parametrit. Generoivien funktioiden tulossa eksponentit lasketaan yhteen.", "tag": "product-not-sum"},
+        {"t": "$\\mathrm{Poi}(\\tfrac52)$", "ok": false, "why": "Laskit parametrien keskiarvon.", "tag": "plain-average"},
+        {"t": "Summa ei ole Poisson-jakautunut.", "ok": false, "why": "Riippumattomien Poisson-muuttujien summa on Poisson-jakautunut.", "tag": "misread"}
+      ],
+      "explain": "Lause 6.8: $\\varphi_{Y_1+Y_2}(s)=e^{2(s-1)}e^{3(s-1)}=e^{5(s-1)}$, joka on $\\mathrm{Poi}(5)$:n generoiva funktio. Lause 6.2: generoiva funktio määrää jakauman yksikäsitteisesti.",
+      "ref": "Lauseet 6.2 ja 6.8"
+    },
+    {
+      "id": "t6-05", "topic": "t6", "level": 4,
+      "prompt": "Mitkä ovat Waldin kaavan $E\\left(\\sum_{j=1}^NY_j\\right)=E(N)E(Y_1)$ oletukset kurssin muotoilussa (Lause 6.10)?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "$N$ ja $Y_1,Y_2,\\dots$ ovat riippumattomia, $Y_j$:t samoin jakautuneita, $E(N)<\\infty$ ja $E(Y_1)<\\infty$.", "ok": true, "why": ""},
+        {"t": "$N$ saa riippua $Y_j$:istä, kunhan odotusarvot ovat äärellisiä.", "ok": false, "why": "Lause 6.10 olettaa, että $N$ on riippumaton $Y_j$:istä. Todistus käyttää yhdistettyä generoivaa funktiota (Lause 6.9), joka vaatii riippumattomuuden.", "tag": "independence"},
+        {"t": "$Y_j$:t ovat Poisson-jakautuneita.", "ok": false, "why": "Jakaumaoletusta ei tarvita, vain riippumattomuus, sama jakauma ja äärelliset odotusarvot.", "tag": "misread"},
+        {"t": "Kaava pätee myös, kun $E(N)=\\infty$.", "ok": false, "why": "Lauseessa oletetaan $E(N)<\\infty$; muuten oikea puoli ei ole äärellinen.", "tag": "misread"}
+      ],
+      "explain": "Lause 6.10 seuraa derivoimalla Lauseen 6.9 identiteetti $\\varphi_Y(s)=\\varphi_N(\\varphi_{Y_1}(s))$ pisteessä $s=1$.",
+      "ref": "Lause 6.10"
+    },
+    {
+      "id": "t6-06", "topic": "t6", "level": 5,
+      "prompt": "Miten saat toisen momentin $E(Y^2)$ momentit generoivasta funktiosta $M_Y(s)=E(e^{sY})$?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "$M_Y''(0)$", "ok": true, "why": ""},
+        {"t": "$\\varphi_Y''(1)$", "ok": false, "why": "Ansa: $\\varphi_Y''(1)=E(Y^2)-E(Y)$ (Lemma 6.3), ei $E(Y^2)$.", "tag": "factorial-moment"},
+        {"t": "$M_Y''(1)$", "ok": false, "why": "Momentit saadaan derivoimalla pisteessä 0, koska $e^{0\\cdot Y}=1$.", "tag": "wrong-point"},
+        {"t": "$M_Y'(0)^2$", "ok": false, "why": "Tämä on $(E Y)^2$, ei $E(Y^2)$.", "tag": "misread"}
+      ],
+      "explain": "Lause 6.13: $E(Y^k)=M_Y^{(k)}(0)$. Huomaa ero todennäköisyydet generoivaan funktioon, jonka derivaatat pisteessä 1 antavat tekijämomentteja.",
+      "ref": "Lause 6.13, Lemma 6.3"
+    },
+    {
+      "id": "t7-01", "topic": "t7", "level": 1,
+      "prompt": "Haarautumisprosessissa (branching process) $X_t=0$ jollakin hetkellä $t$. Mitä tapahtuu sen jälkeen?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "$X_s=0$ kaikilla $s\\ge t$: tila 0 on absorboiva.", "ok": true, "why": ""},
+        {"t": "Populaatio voi syntyä uudelleen todennäköisyydellä $p(1)$.", "ok": false, "why": "Kun yksilöitä ei ole, jälkeläisiäkään ei synny: $P(0,0)=1$.", "tag": "misread"},
+        {"t": "Seuraava sukupolvi on $\\mathrm{Poi}(m)$-jakautunut.", "ok": false, "why": "Tyhjästä sukupolvesta syntyy tyhjä summa $\\sum_{k=1}^0Y_k=0$.", "tag": "misread"},
+        {"t": "Prosessi päättyy, eikä $X_{t+1}$ ole määritelty.", "ok": false, "why": "$X_{t+1}$ on määritelty ja on 0.", "tag": "misread"}
+      ],
+      "explain": "Lause 7.1: $P(0,y)=1$, kun $y=0$, ja 0 muuten.",
+      "ref": "Lause 7.1"
+    },
+    {
+      "id": "t7-02", "topic": "t7", "level": 2,
+      "prompt": "Kriittinen haarautumisprosessi: $m=E(Y_1)=1$ ja $p(0)>0$, $X_0=1$. Mikä pätee?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "$E(X_t)=1$ kaikilla $t$, mutta sukupuutto on varma ($\\eta=1$).", "ok": true, "why": ""},
+        {"t": "$\\eta<1$, koska odotettu koko ei pienene.", "ok": false, "why": "Odotusarvo ei kerro koko kuvaa: Lause 7.8 antaa $\\eta=1$, kun $m\\le1$ ja $p(0)>0$.", "tag": "misread"},
+        {"t": "$\\eta=p(0)$", "ok": false, "why": "$p(0)$ on vain ensimmäisen sukupolven sukupuuton todennäköisyys.", "tag": "one-step"},
+        {"t": "$\\eta=\\tfrac12$", "ok": false, "why": "Arvaus. Lause 7.8: kun $m\\le1$ ja $p(0)>0$, $\\eta=1$.", "tag": "misread"}
+      ],
+      "explain": "Lause 7.4: $E(X_t)=m^t=1$. Lause 7.8: kun $m\\le1$ (ja $p(0)>0$), $\\eta=1$. Populaatio kuolee varmasti, vaikka odotusarvo pysyy vakiona.",
+      "ref": "Lauseet 7.4 ja 7.8"
+    },
+    {
+      "id": "t7-03", "topic": "t7", "level": 3,
+      "prompt": "Jälkeläisjakaumassa $p(0)=0$, eli jokaisella yksilöllä on ainakin yksi lapsi. Mikä on sukupuuton todennäköisyys, kun $X_0=1$?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "$0$", "ok": true, "why": ""},
+        {"t": "$1$", "ok": false, "why": "Valitsit kiintopisteen 1. Kun $\\varphi(0)=p(0)=0$, myös $s=0$ on kiintopiste ja pienin sellainen.", "tag": "root-one"},
+        {"t": "$p(1)$", "ok": false, "why": "Populaatio ei voi pienentyä nollaan, kun jokaisella on vähintään yksi lapsi.", "tag": "misread"},
+        {"t": "Riippuu luvusta $m$.", "ok": false, "why": "Riippumatta $m$:stä populaatio ei voi koskaan kuolla.", "tag": "misread"}
+      ],
+      "explain": "Lause 7.6: $\\eta$ on yhtälön $\\varphi(s)=s$ pienin ratkaisu välillä $[0,1]$. Koska $\\varphi(0)=p(0)=0$, ratkaisu on $\\eta=0$.",
+      "ref": "Lause 7.6"
+    },
+    {
+      "id": "t7-04", "topic": "t7", "level": 3,
+      "prompt": "Haarautumisprosessi alkaa yhdestä yksilöstä, ja $\\varphi$ on jälkeläisjakauman generoiva funktio. Mikä on $\\varphi_{X_2}(s)$?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "$\\varphi(\\varphi(s))$", "ok": true, "why": ""},
+        {"t": "$\\varphi(s)^2$", "ok": false, "why": "Tulo vastaisi kahden riippumattoman perheen summaa. Toisen sukupolven koko on satunnaissumma, jonka termien määrä on $X_1$.", "tag": "product-not-composition"},
+        {"t": "$\\varphi(s^2)$", "ok": false, "why": "Tämä on muuttujan $2Y_1$ generoiva funktio (Lemma 6.3, skaalaus).", "tag": "misread"},
+        {"t": "$2\\varphi(s)$", "ok": false, "why": "Tämä ei ole edes generoiva funktio, koska sen arvo pisteessä 1 on 2.", "tag": "misread"}
+      ],
+      "explain": "Lause 7.3: $\\varphi_{X_t}(s)=\\varphi_{X_{t-1}}(\\varphi(s))$, joten $\\varphi_{X_2}=\\varphi\\circ\\varphi$ (Lause 6.9 satunnaissummalle).",
+      "ref": "Lause 7.3"
+    },
+    {
+      "id": "t7-05", "topic": "t7", "level": 4,
+      "prompt": "Jälkeläisjakauma on $p(0)=\\tfrac14$, $p(1)=\\tfrac14$, $p(2)=\\tfrac12$. Alussa on $X_0=2$ yksilöä. Laske sukupuuton todennäköisyys.",
+      "calcFirst": true,
+      "choices": [
+        {"t": "$\\frac14$", "ok": true, "why": ""},
+        {"t": "$\\frac12$", "ok": false, "why": "Laskit yhden yksilön suvun sukupuuton $\\eta$. Kahden riippumattoman suvun pitää molempien sammua: $\\eta^2$.", "tag": "forgot-power"},
+        {"t": "$1$", "ok": false, "why": "Valitsit kiintopisteen 1, vaikka $m=\\tfrac54>1$.", "tag": "root-one"},
+        {"t": "$\\frac{1}{16}$", "ok": false, "why": "Laskit $p(0)^2$ eli todennäköisyyden, että molemmat jäävät lapsettomiksi heti.", "tag": "one-step"}
+      ],
+      "explain": "$\\varphi(s)=s$ eli $\\tfrac12s^2-\\tfrac34s+\\tfrac14=0$, jonka juuret ovat $\\tfrac12$ ja $1$. Pienin on $\\eta=\\tfrac12$ (Lause 7.6). Kahdesta yksilöstä $\\eta^2=\\tfrac14$ (Lause 7.7).",
+      "ref": "Lauseet 7.6 ja 7.7"
+    },
+    {
+      "id": "t7-06", "topic": "t7", "level": 5,
+      "prompt": "Haarautumisprosessissa $m=\\tfrac32$ ja $p(0)>0$. Mikä väite pitää paikkansa?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "$E(X_t)\\to\\infty$, mutta sukupuuton todennäköisyys on silti positiivinen.", "ok": true, "why": ""},
+        {"t": "Koska $E(X_t)\\to\\infty$, sukupuutto on mahdoton.", "ok": false, "why": "Odotusarvo kasvaa, mutta populaatio voi silti kuolla alussa, esimerkiksi jos ensimmäinen yksilö jää lapsettomaksi (todennäköisyys $p(0)>0$).", "tag": "misread"},
+        {"t": "$\\eta=1/m=\\tfrac23$ kaikilla jakaumilla.", "ok": false, "why": "$\\eta$ riippuu koko jälkeläisjakaumasta, ei vain luvusta $m$.", "tag": "misread"},
+        {"t": "$\\eta=1$, koska $p(0)>0$.", "ok": false, "why": "Lause 7.8: kun $m>1$, $\\eta\\in(0,1)$.", "tag": "root-one"}
+      ],
+      "explain": "Lause 7.4: $E(X_t)=m^t\\to\\infty$. Lause 7.8: kun $m>1$ ja $p(0)>0$, $\\eta\\in(0,1)$.",
+      "ref": "Lauseet 7.4 ja 7.8"
+    },
+    {
+      "id": "t8-01", "topic": "t8", "level": 1,
+      "prompt": "Poisson-prosessin $N$ intensiteetti on $\\lambda$. Mikä on lisäyksen $N(t)-N(s)$ jakauma, kun $s<t$?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "$\\mathrm{Poi}(\\lambda(t-s))$", "ok": true, "why": ""},
+        {"t": "$\\mathrm{Poi}(\\lambda t)$", "ok": false, "why": "Parametri riippuu välin pituudesta $t-s$, ei loppuhetkestä.", "tag": "wrong-lambda-t"},
+        {"t": "$\\mathrm{Exp}(\\lambda)$", "ok": false, "why": "Eksponenttijakautuneita ovat väliajat, eivät tapahtumien lukumäärät.", "tag": "misread"},
+        {"t": "$\\mathrm{Poi}(\\lambda)$", "ok": false, "why": "Unohdit kertoa välin pituudella.", "tag": "wrong-lambda-t"}
+      ],
+      "explain": "Poisson-prosessin määritelmä (Luku 8.2): $N(t)-N(s)\\sim\\mathrm{Poi}(\\lambda(t-s))$, ja lisäykset erillisillä väleillä ovat riippumattomia.",
+      "ref": "Luku 8.2 (määritelmä)"
+    },
+    {
+      "id": "t8-02", "topic": "t8", "level": 1,
+      "prompt": "Mikä on Poisson-prosessin ensimmäisen hyppyhetken $T_1$ jakauma?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "$\\mathrm{Exp}(\\lambda)$, eli $P(T_1>t)=e^{-\\lambda t}$", "ok": true, "why": ""},
+        {"t": "$\\mathrm{Poi}(\\lambda)$", "ok": false, "why": "Poisson-jakauma kuvaa lukumääriä, ei aikoja.", "tag": "misread"},
+        {"t": "$\\mathrm{Gamma}(2,\\lambda)$", "ok": false, "why": "Gamma-jakauma $\\mathrm{Gamma}(n,\\lambda)$ on $n$. hyppyhetken jakauma; ensimmäiselle $n=1$, mikä on eksponenttijakauma.", "tag": "off-by-one"},
+        {"t": "Tasajakauma välillä $(0,1/\\lambda)$", "ok": false, "why": "$T_1$ voi olla mielivaltaisen suuri.", "tag": "misread"}
+      ],
+      "explain": "Lause 8.4: $P(T_1>t)=P(N(t)=0)=e^{-\\lambda t}$, joten $T_1\\sim\\mathrm{Exp}(\\lambda)$.",
+      "ref": "Lause 8.4"
+    },
+    {
+      "id": "t8-03", "topic": "t8", "level": 2,
+      "prompt": "Mikä väite Poisson-prosessin $n$. hyppyhetkestä $T_n$ ($n\\ge2$) pitää paikkansa?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "$T_n\\sim\\mathrm{Gamma}(n,\\lambda)$, eikä $T_n$ ole muistiton.", "ok": true, "why": ""},
+        {"t": "$T_n\\sim\\mathrm{Exp}(n\\lambda)$", "ok": false, "why": "$\\mathrm{Exp}(n\\lambda)$ olisi $n$ kilpailevan kellon minimi. $T_n$ on $n$ väliajan summa.", "tag": "sum-not-min"},
+        {"t": "$T_n$ on muistiton, koska väliajat ovat muistittomia.", "ok": false, "why": "Moniste huomauttaa erikseen, että hyppyhetket $T_n$, $n\\ge2$, eivät ole muistittomia; vain väliajat ovat.", "tag": "memoryless"},
+        {"t": "$E(T_n)=\\lambda/n$", "ok": false, "why": "Odotusarvo on $n/\\lambda$.", "tag": "rate-vs-mean"}
+      ],
+      "explain": "Lauseet 8.4–8.5: $T_n$ on $n$ riippumattoman $\\mathrm{Exp}(\\lambda)$-väliajan summa, joten $T_n\\sim\\mathrm{Gamma}(n,\\lambda)$. Vain eksponenttijakauma on muistiton (Lause 8.7).",
+      "ref": "Lauseet 8.4, 8.5 ja 8.7"
+    },
+    {
+      "id": "t8-04", "topic": "t8", "level": 3,
+      "prompt": "Pienten lukujen laki (law of small numbers): millä jakaumalla $\\mathrm{Bin}(1000;\\,0{,}002)$ on luontevaa approksimoida?",
+      "calcFirst": true,
+      "choices": [
+        {"t": "$\\mathrm{Poi}(2)$", "ok": true, "why": ""},
+        {"t": "$\\mathrm{Poi}(0{,}002)$", "ok": false, "why": "Parametri on $nq_n=1000\\cdot0{,}002$, ei pelkkä onnistumistodennäköisyys.", "tag": "missing-factor"},
+        {"t": "$\\mathrm{Poi}(1000)$", "ok": false, "why": "Parametri on odotusarvo $nq_n$, ei toistojen määrä.", "tag": "missing-factor"},
+        {"t": "$\\mathrm{Exp}(2)$", "ok": false, "why": "Binomijakauma on diskreetti lukumäärä; sitä approksimoidaan Poisson-jakaumalla.", "tag": "misread"}
+      ],
+      "explain": "Lemma 8.9: jos $nq_n\\to\\alpha$, niin $\\mathrm{Bin}(n,q_n)\\to\\mathrm{Poi}(\\alpha)$. Tässä $\\alpha=1000\\cdot0{,}002=2$.",
+      "ref": "Lemma 8.9"
+    },
+    {
+      "id": "t8-05", "topic": "t8", "level": 4,
+      "prompt": "Pisteet $U_1,\\dots,U_n$ ovat riippumattomia ja tasajakautuneita välillä $(0,1)$. Onko pistekuvio riippumattomasti sironnut (independently scattered)?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Ei, koska pisteiden määrä osavälillä riippuu määrästä sen komplementissa (yhteensä aina $n$).", "ok": true, "why": ""},
+        {"t": "Kyllä, koska pisteet ovat toisistaan riippumattomia.", "ok": false, "why": "Pisteiden riippumattomuus ei tarkoita, että lukumäärät erillisillä väleillä olisivat riippumattomia: $N(A_1)+N(A_2)=n$.", "tag": "independence"},
+        {"t": "Kyllä, koska kuvio on tasakoosteinen.", "ok": false, "why": "Tasakoosteisuus ja riippumaton sironta ovat eri ominaisuuksia.", "tag": "misread"},
+        {"t": "Kyllä, ja siksi se on Poisson-pistekuvio.", "ok": false, "why": "Kiinteä pisteiden määrä $n$ ei ole Poisson-jakautunut.", "tag": "misread"}
+      ],
+      "explain": "Esimerkki 8.10: välit $A_1=(0,\\tfrac12]$ ja $A_2=(\\tfrac12,1)$. $P(N(A_1)=0)=(\\tfrac12)^n$, mutta $P(N(A_1)=0\\mid N(A_2)=n)=1$.",
+      "ref": "Esimerkki 8.10"
+    },
+    {
+      "id": "t8-06", "topic": "t8", "level": 5,
+      "prompt": "Poisson-prosessin intensiteetti on $\\lambda=1$. Laske $P(N(1)=0,\\ N(2)=0)$.",
+      "calcFirst": true,
+      "choices": [
+        {"t": "$e^{-2}\\approx0{,}135$", "ok": true, "why": ""},
+        {"t": "$e^{-3}\\approx0{,}050$", "ok": false, "why": "Käsittelit $N(1)$:n ja $N(2)$:n riippumattomina: $e^{-1}\\cdot e^{-2}$. Jos $N(2)=0$, niin myös $N(1)=0$.", "tag": "independence"},
+        {"t": "$e^{-1}\\approx0{,}368$", "ok": false, "why": "Laskit vain $P(N(1)=0)$.", "tag": "misread"},
+        {"t": "$e^{-4}\\approx0{,}018$", "ok": false, "why": "Laskit $P(N(2)=0)^2$.", "tag": "misread"}
+      ],
+      "explain": "Tapahtuma $\\{N(1)=0,N(2)=0\\}$ on sama kuin $\\{N(2)=0\\}$, ja sen todennäköisyys on $e^{-2}$. Sama saadaan lisäyksistä: $P(N(1)=0)P(N(2)-N(1)=0)=e^{-1}e^{-1}$.",
+      "ref": "Luku 8.2 (riippumattomat lisäykset)",
+      "plot": {"type": "timeline", "T": 2.5, "points": [], "marks": [{"x": 1, "label": "1"}, {"x": 2, "label": "2"}]}
+    },
+    {
+      "id": "t9-01", "topic": "t9", "level": 1,
+      "prompt": "Riippumattomien Poisson-prosessien $N_1$ ja $N_2$ intensiteetit ovat $\\lambda_1$ ja $\\lambda_2$. Mikä on summaprosessi $N_1+N_2$?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Poisson-prosessi intensiteetillä $\\lambda_1+\\lambda_2$", "ok": true, "why": ""},
+        {"t": "Poisson-prosessi intensiteetillä $\\max(\\lambda_1,\\lambda_2)$", "ok": false, "why": "Molempien tapahtumat lasketaan, joten intensiteetit summautuvat.", "tag": "misread"},
+        {"t": "Poisson-prosessi intensiteetillä $\\lambda_1\\lambda_2$", "ok": false, "why": "Intensiteetit lasketaan yhteen, ei kerrota.", "tag": "product-not-sum"},
+        {"t": "Ei Poisson-prosessi", "ok": false, "why": "Lause 9.2: superpositio on Poisson-prosessi.", "tag": "misread"}
+      ],
+      "explain": "Lause 9.2 (superpositio).",
+      "ref": "Lause 9.2"
+    },
+    {
+      "id": "t9-02", "topic": "t9", "level": 2,
+      "prompt": "Poisson-prosessin $N$ (intensiteetti $\\lambda$) jokainen tapahtuma merkitään muista riippumatta tyypiksi 1 todennäköisyydellä $p$, muuten tyypiksi 2. Mikä pätee harvennetuille prosesseille $N_1$ ja $N_2$?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Ne ovat riippumattomia Poisson-prosesseja intensiteeteillä $p\\lambda$ ja $(1-p)\\lambda$.", "ok": true, "why": ""},
+        {"t": "Ne ovat riippuvia, koska $N_1+N_2=N$.", "ok": false, "why": "Yllättävä mutta tosi tulos: Lause 9.7 osoittaa, että harvennetut prosessit ovat riippumattomia.", "tag": "independence"},
+        {"t": "$N_1(t)\\sim\\mathrm{Bin}(N(t),p)$, eikä $N_1$ ole Poisson-prosessi.", "ok": false, "why": "Ehdolla $N(t)$ näin on, mutta ilman ehtoa $N_1(t)\\sim\\mathrm{Poi}(p\\lambda t)$.", "tag": "misread"},
+        {"t": "Kummankin intensiteetti on $\\lambda$.", "ok": false, "why": "Harvennus pienentää intensiteettiä tekijällä $p$ tai $1-p$.", "tag": "forgot-thinning"}
+      ],
+      "explain": "Lause 9.7: harvennukset ovat keskenään riippumattomia Poisson-prosesseja intensiteeteillä $p\\lambda$ ja $(1-p)\\lambda$.",
+      "ref": "Lause 9.7"
+    },
+    {
+      "id": "t9-03", "topic": "t9", "level": 3,
+      "prompt": "Autoja saapuu Poisson-prosessina intensiteetillä $\\lambda=40$/min. Matkustajien määrän keskiarvo autoa kohden on $m=1{,}9$ ja keskihajonta $\\sigma=1{,}2$. Laske matkustajien kokonaismäärän varianssi tunnissa ($t=60$ min).",
+      "calcFirst": true,
+      "choices": [
+        {"t": "$12120$", "ok": true, "why": ""},
+        {"t": "$3456$", "ok": false, "why": "Unohdit termin $m^2$: laskit $\\lambda\\sigma^2t$.", "tag": "forgot-m2"},
+        {"t": "$8664$", "ok": false, "why": "Unohdit termin $\\sigma^2$: laskit $\\lambda m^2t$.", "tag": "forgot-sigma2"},
+        {"t": "$4560$", "ok": false, "why": "Laskit odotusarvon $\\lambda mt$.", "tag": "misread"}
+      ],
+      "explain": "Lause 9.4: $\\mathrm{var}(R(t))=\\lambda(m^2+\\sigma^2)t=40\\cdot(1{,}9^2+1{,}2^2)\\cdot60=40\\cdot5{,}05\\cdot60=12120$ (Esimerkki 9.5).",
+      "ref": "Lause 9.4, Esimerkki 9.5"
+    },
+    {
+      "id": "t9-04", "topic": "t9", "level": 3,
+      "prompt": "Muistittomassa kilpailussa (memoryless race) kilpailijoiden ajat ovat riippumattomia, $Y_j\\sim\\mathrm{Exp}(\\lambda_j)$. Mikä väite pitää paikkansa?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "$Y_{\\min}\\sim\\mathrm{Exp}(\\sum_j\\lambda_j)$, ja voittoaika on riippumaton voittajan nimestä.", "ok": true, "why": ""},
+        {"t": "$Y_{\\min}\\sim\\mathrm{Exp}(\\min_j\\lambda_j)$", "ok": false, "why": "Minimi on nopeampi kuin yksikään kilpailija; vauhdit summautuvat.", "tag": "sum-not-min"},
+        {"t": "Nopea voittoaika tekee nopean kilpailijan voitosta todennäköisemmän.", "ok": false, "why": "Lause 9.10: $Y_{\\min}$ ja $J_{\\min}$ ovat riippumattomia.", "tag": "independence"},
+        {"t": "Jokainen voittaa todennäköisyydellä $1/n$.", "ok": false, "why": "$P(J_{\\min}=j)=\\lambda_j/\\sum_i\\lambda_i$.", "tag": "uniform"}
+      ],
+      "explain": "Lause 9.10: $Y_{\\min}\\sim\\mathrm{Exp}(\\lambda)$, missä $\\lambda=\\sum_j\\lambda_j$, $P(J_{\\min}=j)=\\lambda_j/\\lambda$, ja $Y_{\\min}$ ja $J_{\\min}$ ovat riippumattomia.",
+      "ref": "Lause 9.10"
+    },
+    {
+      "id": "t9-05", "topic": "t9", "level": 4,
+      "prompt": "Autoja saapuu intensiteetillä $\\lambda=10$/h. Auto on sininen todennäköisyydellä $\\tfrac15$ muista riippumatta. Millä todennäköisyydellä tunnin aikana ei saavu yhtään sinistä autoa?",
+      "calcFirst": true,
+      "choices": [
+        {"t": "$e^{-2}\\approx0{,}135$", "ok": true, "why": ""},
+        {"t": "$(\\tfrac45)^{10}\\approx0{,}107$", "ok": false, "why": "Oletit, että autoja saapuu tasan 10. Autojen määrä on satunnainen, ja harvennettu prosessi on $\\mathrm{Poi}(2)$.", "tag": "mean-substitution"},
+        {"t": "$1-e^{-2}\\approx0{,}865$", "ok": false, "why": "Laskit todennäköisyyden, että sinisiä tulee ainakin yksi.", "tag": "complement"},
+        {"t": "$e^{-1/5}\\approx0{,}819$", "ok": false, "why": "Unohdit kertoa intensiteetillä $\\lambda=10$.", "tag": "wrong-lambda-t"}
+      ],
+      "explain": "Lauseet 9.7 ja 9.9: siniset autot muodostavat Poisson-prosessin intensiteetillä $\\lambda\\cdot\\tfrac15=2$/h. $P(N_{\\text{sin}}(1)=0)=e^{-2}$.",
+      "ref": "Lauseet 9.7 ja 9.9"
+    },
+    {
+      "id": "t9-06", "topic": "t9", "level": 5,
+      "prompt": "Yhdistetyssä Poisson-prosessissa $R(t)=\\sum_{j=1}^{N(t)}Z_j$ painot ovat Bernoulli-muuttujia, $Z_j\\sim\\mathrm{Ber}(p)$. Mikä on $\\mathrm{var}(R(t))$?",
+      "calcFirst": true,
+      "choices": [
+        {"t": "$\\lambda pt$", "ok": true, "why": ""},
+        {"t": "$\\lambda p(1-p)t$", "ok": false, "why": "Käytit vain painojen varianssia $\\sigma^2=p(1-p)$ ja unohdit termin $m^2=p^2$.", "tag": "forgot-m2"},
+        {"t": "$\\lambda p^2t$", "ok": false, "why": "Unohdit painojen varianssin $\\sigma^2$.", "tag": "forgot-sigma2"},
+        {"t": "$\\lambda t$", "ok": false, "why": "Unohdit harvennuksen: $R$ laskee vain ne tapahtumat, joissa $Z_j=1$.", "tag": "forgot-thinning"}
+      ],
+      "explain": "Lause 9.4: $\\lambda(m^2+\\sigma^2)t=\\lambda(p^2+p(1-p))t=\\lambda pt$. Tämä sopii yhteen sen kanssa, että $R$ on harvennettu Poisson-prosessi intensiteetillä $p\\lambda$ (Lause 9.7), jolloin varianssi on sama kuin odotusarvo.",
+      "ref": "Lauseet 9.4 ja 9.7"
+    },
+    {
+      "id": "t10-01", "topic": "t10", "level": 1,
+      "prompt": "Mikä seuraavista on kelvollinen generaattorimatriisi (generator matrix) $Q$?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "$\\begin{pmatrix} -3 & 3 \\\\ 2 & -2 \\end{pmatrix}$", "ok": true, "why": ""},
+        {"t": "$\\begin{pmatrix} 3 & -3 \\\\ -2 & 2 \\end{pmatrix}$", "ok": false, "why": "Lävistäjän ulkopuoliset alkiot (siirtymävauhdit) eivät saa olla negatiivisia.", "tag": "misread"},
+        {"t": "$\\begin{pmatrix} -3 & 2 \\\\ 2 & -2 \\end{pmatrix}$", "ok": false, "why": "Ensimmäisen rivin summa on $-1$. Generaattorin rivisummat ovat 0.", "tag": "misread"},
+        {"t": "$\\begin{pmatrix} \\tfrac12 & \\tfrac12 \\\\ \\tfrac25 & \\tfrac35 \\end{pmatrix}$", "ok": false, "why": "Tämä on siirtymämatriisi (rivisummat 1), ei generaattori (rivisummat 0).", "tag": "rate-vs-prob"}
+      ],
+      "explain": "Lemma 10.8: rivisummat ovat 0, lävistäjän ulkopuoliset alkiot $\\ge0$ ja lävistäjä $Q(x,x)=-\\sum_{y\\ne x}Q(x,y)\\le0$.",
+      "ref": "Lemma 10.8"
+    },
+    {
+      "id": "t10-02", "topic": "t10", "level": 2,
+      "prompt": "Jatkuva-aikainen ketju on tilassa $x$, ja $Q(x,x)=-4$. Millä todennäköisyydellä ketju on yhä tilassa $x$ ilman yhtään hyppyä hetkellä $t=\\tfrac12$?",
+      "calcFirst": true,
+      "choices": [
+        {"t": "$e^{-2}\\approx0{,}135$", "ok": true, "why": ""},
+        {"t": "$e^{-1/8}\\approx0{,}882$", "ok": false, "why": "Käytit odotusarvoa $1/\\lambda(x)=\\tfrac14$ vauhtina. Viipymäaika on $\\mathrm{Exp}(\\lambda(x))$, $\\lambda(x)=4$.", "tag": "rate-vs-mean"},
+        {"t": "$e^{-4}\\approx0{,}018$", "ok": false, "why": "Unohdit kertoa ajalla $t=\\tfrac12$.", "tag": "wrong-lambda-t"},
+        {"t": "$1-e^{-2}\\approx0{,}865$", "ok": false, "why": "Laskit todennäköisyyden, että hyppy on jo tapahtunut.", "tag": "complement"}
+      ],
+      "explain": "Lause 11.1: $\\tau(x)\\sim\\mathrm{Exp}(\\lambda(x))$, $\\lambda(x)=-Q(x,x)=4$. $P(\\tau(x)>\\tfrac12)=e^{-4\\cdot1/2}=e^{-2}$.",
+      "ref": "Lause 11.1"
+    },
+    {
+      "id": "t10-03", "topic": "t10", "level": 2,
+      "prompt": "Mikä on jatkuva-aikaisen ketjun tasapainoyhtälö generaattorin $Q$ avulla?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "$\\pi Q=0$", "ok": true, "why": ""},
+        {"t": "$\\pi Q=\\pi$", "ok": false, "why": "Sekoitit diskreettiaikaiseen yhtälöön $\\pi P=\\pi$. Generaattorille oikea muoto on $\\pi Q=0$, koska $Q$ on $P_t$:n derivaatta.", "tag": "misread"},
+        {"t": "$Q\\pi^T=0$", "ok": false, "why": "Transpoosi: tämä toteutuu aina vakiovektorilla, koska rivisummat ovat 0.", "tag": "transpose"},
+        {"t": "$\\pi(x)=-Q(x,x)$", "ok": false, "why": "$-Q(x,x)$ on hyppyvauhti, ei todennäköisyys.", "tag": "rate-vs-prob"}
+      ],
+      "explain": "Lause 10.10: $\\pi$ on tasapainojakauma, jos ja vain jos $\\pi Q=0$.",
+      "ref": "Lause 10.10"
+    },
+    {
+      "id": "t10-04", "topic": "t10", "level": 3,
+      "prompt": "Mikä on Chapman–Kolmogorovin yhtälö jatkuva-aikaiselle ketjulle?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "$P_sP_t=P_{s+t}$", "ok": true, "why": ""},
+        {"t": "$P_sP_t=P_{st}$", "ok": false, "why": "Ajat lasketaan yhteen, eivät kerrota.", "tag": "misread"},
+        {"t": "$P_s+P_t=P_{s+t}$", "ok": false, "why": "Siirtymämatriisit kerrotaan, eivät summaudu; summan rivisummat olisivat 2.", "tag": "sum-not-product"},
+        {"t": "$P_sP_t=P_{\\max(s,t)}$", "ok": false, "why": "Kaksi peräkkäistä siirtymää kestävät yhteensä ajan $s+t$, eivät pidemmän niistä.", "tag": "misread"}
+      ],
+      "explain": "Lause 10.5 (puoliryhmäominaisuus, semigroup property): $P_s\\cdot P_t=P_{s+t}$ kaikilla $s,t\\ge0$.",
+      "ref": "Lause 10.5"
+    },
+    {
+      "id": "t10-05", "topic": "t10", "level": 4,
+      "prompt": "Mikä on siirtymämatriisien derivaatta $\\frac{d}{dt}P_t$ hetkellä $t=0$?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Generaattorimatriisi $Q$", "ok": true, "why": ""},
+        {"t": "Identiteettimatriisi $I$", "ok": false, "why": "$P_0=I$ on arvo, ei derivaatta.", "tag": "value-not-derivative"},
+        {"t": "Nollamatriisi", "ok": false, "why": "Derivaatta on nolla vain, jos ketju ei koskaan hyppää.", "tag": "misread"},
+        {"t": "Hyppytodennäköisyysmatriisi $P^*$", "ok": false, "why": "$P^*$ kertoo, minne hypätään, mutta ei kuinka nopeasti. Derivaatassa tarvitaan vauhdit.", "tag": "jump-vs-uniform"}
+      ],
+      "explain": "Määritelmä (10.7): $Q=\\lim_{t\\to0}\\frac1t(P_t-P_0)=\\frac{d}{dt}P_t\\big|_{t=0}$.",
+      "ref": "Kaava (10.7)"
+    },
+    {
+      "id": "t10-06", "topic": "t10", "level": 4,
+      "prompt": "Vertaa jatkuva-aikaisen ketjun tasapainojakaumaa $\\pi$ sen hyppyketjun $P^*$ (embedded chain) tasapainojakaumaan $\\pi^*$. Mikä pätee?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Ne ovat yleensä eri jakaumia, koska eri tiloissa viivytään eri pitkään.", "ok": true, "why": ""},
+        {"t": "Ne ovat aina samat, koska hyppyketju käy samoissa tiloissa.", "ok": false, "why": "$\\pi^*$ kertoo hyppyjen osuudet, $\\pi$ ajan osuudet. Jos tilasta lähdetään hitaasti, sen osuus ajasta on suurempi.", "tag": "embedded-chain"},
+        {"t": "$\\pi^*$ on aina tasajakauma.", "ok": false, "why": "Hyppyketjun tasapaino riippuu hyppytodennäköisyyksistä.", "tag": "uniform"},
+        {"t": "Hyppyketjulla ei ole tasapainojakaumaa, koska $P^*(x,x)=0$.", "ok": false, "why": "Nolla lävistäjä ei estä tasapainojakaumaa; se voi tehdä ketjusta jaksollisen.", "tag": "misread"}
+      ],
+      "explain": "Jatkuva-aikaisessa ketjussa aika tilassa $x$ on $\\mathrm{Exp}(\\lambda(x))$ (Lause 11.1). Siksi ajan osuudet (Lause 10.14) painottavat hitaasti hyppääviä tiloja enemmän kuin hyppyjen osuudet.",
+      "ref": "Lauseet 10.14 ja 11.1"
+    },
+    {
+      "id": "t10-07", "topic": "t10", "level": 5,
+      "prompt": "Tasaistuksessa (uniformization) $\\hat P(x,y)=\\frac{\\lambda(x)}{\\Lambda}P^*(x,y)+\\left(1-\\frac{\\lambda(x)}{\\Lambda}\\right)\\mathbf 1(x=y)$. Miksi $\\Lambda$:n täytyy olla hyppyvauhtien yläraja?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Muuten $1-\\lambda(x)/\\Lambda$ olisi negatiivinen, eikä $\\hat P$ olisi siirtymämatriisi.", "ok": true, "why": ""},
+        {"t": "Jotta $\\hat P$ olisi jaksoton.", "ok": false, "why": "Jaksottomuus ei ole tasaistuksen tavoite (vaikka $\\hat P(x,x)>0$ sitä usein antaakin).", "tag": "misread"},
+        {"t": "Jotta Poisson-kello olisi hitaampi kuin ketju.", "ok": false, "why": "Väärin päin: kellon pitää olla vähintään yhtä nopea kuin nopein tila.", "tag": "reversed"},
+        {"t": "Jotta $\\hat P=P^*$.", "ok": false, "why": "$\\hat P=P^*$ vain, jos kaikki $\\lambda(x)=\\Lambda$.", "tag": "jump-vs-uniform"}
+      ],
+      "explain": "Lause 11.9: $\\hat P=I+Q/\\Lambda$. Lävistäjäalkio $1-\\lambda(x)/\\Lambda$ on todennäköisyys pysyä paikallaan kellon lyödessä, joten sen on oltava ei-negatiivinen. Siksi $\\Lambda$:n on oltava hyppyvauhtien yläraja (11.3).",
+      "ref": "Lause 11.9, kaava (11.3)"
+    },
+    {
+      "id": "t11-01", "topic": "t11", "level": 1,
+      "prompt": "Tavoitejakauma on $\\pi(x)=\\omega(x)/Z$, missä normitusvakio $Z$ on tuntematon. Miksi Metropolis–Hastings sopii tähän?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Hyväksymistodennäköisyys riippuu vain suhteista $\\pi(y)/\\pi(x)=\\omega(y)/\\omega(x)$.", "ok": true, "why": ""},
+        {"t": "Algoritmi arvioi $Z$:n ensin otoksesta.", "ok": false, "why": "$Z$:ää ei tarvitse arvioida, koska se supistuu suhteesta pois.", "tag": "misread"},
+        {"t": "Ehdotusjakauma on aina tasajakauma.", "ok": false, "why": "Ehdotusjakauma voi olla mikä tahansa; tämä ei liity $Z$:aan.", "tag": "misread"},
+        {"t": "Algoritmi ei käytä $\\pi$:tä lainkaan.", "ok": false, "why": "Hyväksyntä käyttää $\\pi$:n suhteita.", "tag": "misread"}
+      ],
+      "explain": "Kaava (12.4): $\\alpha(x,y)=\\min\\{\\frac{\\pi(y)p(y,x)}{\\pi(x)p(x,y)},1\\}$, jossa $Z$ supistuu.",
+      "ref": "Lause 12.3"
+    },
+    {
+      "id": "t11-02", "topic": "t11", "level": 2,
+      "prompt": "Mitä Lause 12.3 (Metropolis–Hastings) takaa syntyvälle siirtymämatriisille $P$?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "$P$ on $\\pi$-kääntyvä, joten $\\pi$ on sen tasapainojakauma.", "ok": true, "why": ""},
+        {"t": "$P$ on aina yhtenäinen ja $\\pi$ yksikäsitteinen.", "ok": false, "why": "Moniste huomauttaa, ettei lause takaa yksikäsitteisyyttä: jos jotkin $\\pi(x)=0$, ketju voi jakautua komponentteihin.", "tag": "misread"},
+        {"t": "$P$ on jaksoton.", "ok": false, "why": "Jaksottomuus ei seuraa lauseesta.", "tag": "assumed-aperiodic"},
+        {"t": "Ketju on jakaumassa $\\pi$ jo ensimmäisen askeleen jälkeen.", "ok": false, "why": "Ketju lähestyy tasapainoa vähitellen; nopeutta mitataan sekoittumisajalla.", "tag": "misread"}
+      ],
+      "explain": "Lause 12.3: $P$ ja $\\pi$ toteuttavat pareittaiset tasapainoyhtälöt, joten Lauseen 5.7 nojalla $\\pi P=\\pi$.",
+      "ref": "Lauseet 12.3 ja 5.7"
+    },
+    {
+      "id": "t11-03", "topic": "t11", "level": 3,
+      "prompt": "Laske $\\|\\mu-\\nu\\|_{TV}$, kun $\\mu=(\\tfrac12,\\tfrac14,\\tfrac14,0)$ ja $\\nu=(\\tfrac14,\\tfrac12,0,\\tfrac14)$.",
+      "calcFirst": true,
+      "choices": [
+        {"t": "$\\frac12$", "ok": true, "why": ""},
+        {"t": "$1$", "ok": false, "why": "Unohdit kertoimen $\\tfrac12$.", "tag": "forgot-half"},
+        {"t": "$\\frac14$", "ok": false, "why": "Laskit suurimman pistekohtaisen eron. TV-etäisyys on suurin ero tapahtumien yli.", "tag": "max-pointwise"},
+        {"t": "$0$", "ok": false, "why": "Unohdit itseisarvot; erotusten summa on aina 0.", "tag": "forgot-abs"}
+      ],
+      "explain": "Lause 12.11: $\\|\\mu-\\nu\\|_{TV}=\\tfrac12\\sum_y|\\mu(y)-\\nu(y)|=\\tfrac12(\\tfrac14+\\tfrac14+\\tfrac14+\\tfrac14)=\\tfrac12$. Sama saadaan tapahtumasta $A=\\{1,3\\}$: $\\mu(A)-\\nu(A)=\\tfrac34-\\tfrac14$.",
+      "ref": "Lause 12.11"
+    },
+    {
+      "id": "t11-04", "topic": "t11", "level": 4,
+      "prompt": "Mikä on sekoittumisajan (mixing time) $t_{\\mathrm{mix}}(\\varepsilon)$ määritelmä?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "$\\min\\{t\\ge0:\\max_x\\|\\mu_t^x-\\pi\\|_{TV}\\le\\varepsilon\\}$", "ok": true, "why": ""},
+        {"t": "$\\min\\{t\\ge0:\\|\\mu_t^x-\\pi\\|_{TV}\\le\\varepsilon\\}$ annetusta alkutilasta $x$", "ok": false, "why": "Määritelmä ottaa maksimin kaikkien alkutilojen yli, joten se ei riipu alkutilasta.", "tag": "initial-state"},
+        {"t": "Odotettu aika, jonka ketju tarvitsee käydäkseen kaikissa tiloissa", "ok": false, "why": "Tämä on peittoaika, ei sekoittumisaika.", "tag": "misread"},
+        {"t": "$\\min\\{t:P^t=\\pi\\}$", "ok": false, "why": "Tämä on yleensä ääretön; sekoittumisaika mittaa likimääräistä tasapainoa toleranssilla $\\varepsilon$.", "tag": "misread"}
+      ],
+      "explain": "Kaava (12.13): pahimman alkutilan TV-etäisyys tasapainosta on korkeintaan $\\varepsilon$.",
+      "ref": "Kaava (12.13)"
+    },
+    {
+      "id": "t11-05", "topic": "t11", "level": 5,
+      "prompt": "Metropolis–Hastingsin tavoitejakaumalla on joillakin tiloilla $\\pi(x)=0$. Mikä riski tähän liittyy?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Ketju voi jakautua komponentteihin ja tutkia vain yhtä niistä, jolloin otos ei edusta $\\pi$:tä.", "ok": true, "why": ""},
+        {"t": "Hyväksymistodennäköisyys ei ole määritelty, joten algoritmi kaatuu.", "ok": false, "why": "Kaavassa (12.4) sovitaan, että $\\alpha=1$, kun $\\pi(x)p(x,y)=0$.", "tag": "misread"},
+        {"t": "Ei riskiä; $\\pi$ on aina yksikäsitteinen tasapainojakauma.", "ok": false, "why": "Moniste huomauttaa nimenomaan, ettei Lause 12.3 takaa yksikäsitteisyyttä.", "tag": "misread"},
+        {"t": "Ketjusta tulee jaksollinen.", "ok": false, "why": "Ongelma on yhtenäisyyden menetys, ei jaksollisuus.", "tag": "misread"}
+      ],
+      "explain": "Luku 12.2: jos jotkin tilat ovat todennäköisyydeltään nollia, MH-ketju voi koostua useasta komponentista. Jos ehdotus on yhtenäinen ja $\\pi(x)>0$ kaikilla $x$, ketju on yhtenäinen ja $\\pi$ yksikäsitteinen.",
+      "ref": "Luku 12.2, Lause 12.3"
+    }
+  ]
+}

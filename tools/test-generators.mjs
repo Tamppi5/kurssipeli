@@ -1,0 +1,210 @@
+// Generaattoritestit: node tools/test-generators.mjs [toistot]
+// 1) Jokainen generaattori ajetaan N kertaa (oletus 1000) jokaisella vaikeustasolla 1–5:
+//    täsmälleen yksi oikea, 4 erillistä vaihtoehtoa, äärelliset luvut, todennäköisyydet [0,1],
+//    jokaisella väärällä vaihtoehdolla selitys ja KaTeX jäsentää kaikki kaavat.
+// 2) Riippumaton tarkistus: kun kysymys sisältää oraakkelitiedot, oikea vastaus lasketaan
+//    uudelleen eri menetelmällä (liukuluvut, iterointi) ja verrataan.
+// 3) Käsin lasketut tapaukset monisteen esimerkeistä.
+import { readdirSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import path from 'node:path';
+import katex from '../vendor/katex/katex.mjs';
+import { makeRng, hashString } from '../lib/rng.js';
+import { splitMath, dollarCount, KATEX_OPTIONS } from '../lib/mathtext.js';
+import { F, ONE, stationary, stationaryQ, solveLinear, matPow, period } from '../generators/common.js';
+import { armaAcf, armaPsi, pacfFromAcf } from '../generators/ms-c2128.js';
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const N = Number(process.argv[2] || 1000);
+let failures = 0;
+const fail = (msg) => { failures++; if (failures <= 40) console.error('  ✗ ' + msg); };
+
+const katexCache = new Map();
+function checkLatex(text, where) {
+  if (typeof text !== 'string') return;
+  if (dollarCount(text) % 2) { fail(`${where}: pariton määrä $-merkkejä`); return; }
+  for (const seg of splitMath(text)) {
+    if (seg.type === 'text') continue;
+    if (katexCache.has(seg.value)) { if (katexCache.get(seg.value)) fail(`${where}: ${katexCache.get(seg.value)}`); continue; }
+    try { katex.renderToString(seg.value, { ...KATEX_OPTIONS, displayMode: seg.type === 'display' }); katexCache.set(seg.value, null); }
+    catch (e) { katexCache.set(seg.value, e.message); fail(`${where}: KaTeX: ${e.message} :: ${seg.value.slice(0, 80)}`); }
+  }
+}
+
+// ---------- Oraakkelit (liukuluvut, eri menetelmä kuin generaattorissa) ----------
+const vm = (v, P) => P[0].map((_, j) => v.reduce((s, vi, i) => s + vi * P[i][j], 0));
+function statIter(P) {
+  const n = P.length;
+  const lazy = P.map((r, i) => r.map((x, j) => (x + (i === j ? 1 : 0)) / 2));
+  let v = Array(n).fill(1 / n);
+  for (let k = 0; k < 20000; k++) v = vm(v, lazy);
+  return v;
+}
+function passIter(P, A) {
+  const n = P.length;
+  let k = Array(n).fill(0);
+  for (let it = 0; it < 200000; it++) {
+    const nk = k.map((_, x) => (A.includes(x) ? 0 : 1 + P[x].reduce((s, p, y) => s + p * k[y], 0)));
+    const d = Math.max(...nk.map((v, i) => Math.abs(v - k[i])));
+    k = nk;
+    if (d < 1e-13) break;
+  }
+  return k;
+}
+function hitIter(P, a, b) {
+  const n = P.length;
+  let h = Array(n).fill(0); h[a] = 1;
+  for (let it = 0; it < 200000; it++) {
+    const nh = h.map((_, x) => (x === a ? 1 : x === b ? 0 : P[x].reduce((s, p, y) => s + p * h[y], 0)));
+    const d = Math.max(...nh.map((v, i) => Math.abs(v - h[i])));
+    h = nh;
+    if (d < 1e-14) break;
+  }
+  return h;
+}
+function ruinChain(p, M) {
+  return Array.from({ length: M + 1 }, (_, x) => Array.from({ length: M + 1 }, (_, y) => {
+    if (x === 0 || x === M) return x === y ? 1 : 0;
+    return y === x + 1 ? p : y === x - 1 ? 1 - p : 0;
+  }));
+}
+const phi = (c, s) => c.reduce((acc, p, k) => acc + p * s ** k, 0);
+
+const oracles = {
+  mu: (o) => { let v = o.start; for (let s = 0; s < o.t; s++) v = vm(v, o.P); return v[o.y]; },
+  occ: (o) => { let v = o.P.map((_, i) => (i === o.x ? 1 : 0)); let s = 0; for (let k = 0; k < o.t; k++) { s += v[o.y]; v = vm(v, o.P); } return s; },
+  stat: (o) => statIter(o.P)[o.x],
+  cost: (o) => statIter(o.P).reduce((s, p, i) => s + p * o.c[i], 0),
+  costT: (o) => { let v = o.P.map((_, i) => (i === o.x ? 1 : 0)); let s = 0; for (let k = 0; k < o.t; k++) { s += v.reduce((a, p, i) => a + p * o.c[i], 0); v = vm(v, o.P); } return s; },
+  pass: (o) => passIter(o.P, o.A)[o.x],
+  hit: (o) => hitIter(o.P, o.a, o.b)[o.x],
+  ruin: (o) => { const h = hitIter(ruinChain(o.p, o.M), o.M, 0)[o.x]; return o.ruin ? 1 - h : h; },
+  // paluuaika ensiaskelanalyysillä: E(T_x^+) = 1 + sum_y P(x,y) k_{x}(y)
+  ret: (o) => { const k = passIter(o.P, [o.x]); return 1 + o.P[o.x].reduce((s, p, y) => s + p * k[y], 0); },
+  eta: (o) => { let s = 0; for (let i = 0; i < 400000; i++) s = phi(o.coefs, s); return s ** o.n; },
+  ext2: (o) => phi(o.coefs, phi(o.coefs, 0)),
+  statQ: (o) => { const lam = Math.max(...o.Q.map((r, i) => -r[i])) + 1; const P = o.Q.map((r, i) => r.map((q, j) => (i === j ? 1 : 0) + q / lam)); return statIter(P)[o.x]; },
+  // ARMA: ACF ψ-painoista numeerisesti (riippumaton suljetusta kaavasta)
+  rho: (o) => armaAcf(o.phi, o.theta, o.h)[o.h],
+  gamma: (o) => { const psi = armaPsi(o.phi, o.theta); let s = 0; for (let j = 0; j + o.h < psi.length; j++) s += psi[j] * psi[j + o.h]; return o.s2 * s; },
+  unif: (o) => { const l = -o.Q[o.x][o.x]; const ps = o.x === o.y ? 0 : o.Q[o.x][o.y] / l; return (l / o.Lam) * ps + (1 - l / o.Lam) * (o.x === o.y ? 1 : 0); },
+};
+const ORACLE_TOL = { eta: 2e-3 };
+
+function checkQuestion(q, where) {
+  if (!q || !Array.isArray(q.choices)) { fail(`${where}: ei kysymys`); return; }
+  if (q.choices.length !== 4) fail(`${where}: vaihtoehtoja ${q.choices.length}`);
+  const ok = q.choices.filter((c) => c.ok);
+  if (ok.length !== 1) fail(`${where}: oikeita ${ok.length}`);
+  const texts = q.choices.map((c) => c.t);
+  if (new Set(texts).size !== texts.length) fail(`${where}: päällekkäiset vaihtoehdot ${texts.join(' | ')}`);
+  for (const c of q.choices) if (!c.ok && !(c.why && c.why.length > 10)) fail(`${where}: väärältä vaihtoehdolta puuttuu selitys`);
+  if (!q.explain || !q.ref || !q.topic || !q.prompt) fail(`${where}: puuttuva kenttä`);
+  const vals = q.meta?.values || [];
+  vals.forEach((v) => {
+    if (v === null || v === undefined) return;
+    if (!Number.isFinite(v)) fail(`${where}: ei-äärellinen arvo ${v}`);
+    if (q.meta.kind === 'prob' && (v < -1e-12 || v > 1 + 1e-12)) fail(`${where}: todennäköisyys ${v} ei välillä [0,1]`);
+    if ((q.meta.kind === 'nonneg' || q.meta.kind === 'int') && v < -1e-12) fail(`${where}: negatiivinen ${v}`);
+  });
+  [q.prompt, q.explain, q.ref, ...q.choices.flatMap((c) => [c.t, c.why])].forEach((t) => checkLatex(t, where));
+  if (q.meta?.oracle) {
+    const o = q.meta.oracle;
+    const fn = oracles[o.type];
+    if (!fn) { fail(`${where}: tuntematon oraakkeli ${o.type}`); return; }
+    const expect = fn(o);
+    const got = vals[q.choices.findIndex((c) => c.ok)];
+    const tol = ORACLE_TOL[o.type] || 1e-7;
+    if (!(Math.abs(expect - got) <= tol * Math.max(1, Math.abs(expect)))) fail(`${where}: oraakkeli ${o.type} antoi ${expect}, generaattori ${got}`);
+    // varmistetaan, ettei mikään väärä vaihtoehto osu oikeaan arvoon
+    q.choices.forEach((c, i) => { if (!c.ok && vals[i] !== null && Math.abs(vals[i] - expect) < 1e-9) fail(`${where}: väärä vaihtoehto ${c.t} on numeerisesti oikea`); });
+  }
+}
+
+// ---------- 1–2: kaikki generaattorit ----------
+const files = readdirSync(path.join(root, 'generators')).filter((f) => /^ms-.*\.js$/.test(f));
+let total = 0, withOracle = 0;
+const t0 = Date.now();
+for (const f of files) {
+  const mod = await import(pathToFileURL(path.join(root, 'generators', f)).href);
+  console.log(`\n${f}`);
+  for (const g of mod.generators) {
+    let n = 0, o = 0;
+    const before = failures;
+    for (let level = 1; level <= 5; level++) {
+      for (let i = 0; i < N; i++) {
+        const rng = makeRng(hashString(`${g.id}|${level}|${i}`));
+        let q;
+        try { q = g.generate(rng, level); } catch (e) { fail(`${g.id} L${level} #${i}: poikkeus ${e.message}`); continue; }
+        if (q.level !== level) fail(`${g.id} L${level}: level ${q.level}`);
+        checkQuestion(q, `${g.id} L${level} #${i}`);
+        n++; if (q.meta?.oracle) o++;
+      }
+      // päivän pulman toistettavuus: sama siemen -> sama kysymys
+      const a = g.generate(makeRng(12345), level), b = g.generate(makeRng(12345), level);
+      if (a.prompt !== b.prompt || a.choices.map((c) => c.t).join() !== b.choices.map((c) => c.t).join()) fail(`${g.id} L${level}: ei toistettava`);
+    }
+    total += n; withOracle += o;
+    console.log(`  ${failures === before ? '✓' : '✗'} ${g.id.padEnd(18)} ${n} kysymystä${o ? `, ${o} riippumattomasti tarkistettu` : ''}`);
+  }
+}
+
+// ---------- 3: käsin lasketut tapaukset ----------
+console.log('\nKäsin lasketut tapaukset');
+const hand = [];
+const eq = (name, got, want, tol = 1e-9) => {
+  const g = typeof got === 'number' ? got : got.toNumber();
+  const okk = Math.abs(g - want) <= tol;
+  hand.push([name, okk]);
+  if (!okk) fail(`käsin: ${name}: ${g} ≠ ${want}`);
+};
+// Kahden tilan tasapaino: P(1,2)=1/3, P(2,1)=1/4 -> pi = (3/7, 4/7)
+{
+  const P = [[F(2, 3), F(1, 3)], [F(1, 4), F(3, 4)]];
+  const pi = stationary(P);
+  eq('2-tilainen π(1)=3/7', pi[0], 3 / 7); eq('2-tilainen π(2)=4/7', pi[1], 4 / 7);
+  eq('oraakkeli stat samaa mieltä', oracles.stat({ P: [[2 / 3, 1 / 3], [1 / 4, 3 / 4]], x: 0 }), 3 / 7, 1e-9);
+}
+// P^2 jaksolliselle 2-ketjulle on I
+{ const P2 = matPow([[F(0), ONE], [ONE, F(0)]], 2); eq('P^2(1,1) vuorottelevalle ketjulle', P2[0][0], 1); }
+// Esimerkki 4.8: ruletti p=18/37; x=1,M=2 -> 0,4865; x=5,M=10 -> 0,4328; x=10,M=20 -> 0,3680
+{
+  const p = 18 / 37, a = (1 - p) / p;
+  const h = (x, M) => (a ** x - 1) / (a ** M - 1);
+  eq('Esim. 4.8 x=1', h(1, 2), 0.4865, 5e-5); eq('Esim. 4.8 x=5', h(5, 10), 0.4328, 5e-5); eq('Esim. 4.8 x=10', h(10, 20), 0.3680, 5e-5);
+  eq('Esim. 4.8 oraakkeli x=5', oracles.ruin({ p, M: 10, x: 5, ruin: false }), 0.4328, 5e-5);
+}
+// Kulkuaika: reilu satunnaiskävely {0..4}, A={0,4}: k(x)=x(M-x) -> k(2)=4
+{
+  const P = ruinChain(0.5, 4);
+  const k = solveLinear([[F(1), F(-1, 2), F(0)], [F(-1, 2), F(1), F(-1, 2)], [F(0), F(-1, 2), F(1)]], [ONE, ONE, ONE]);
+  eq('Esim. 4.9 k(2)=2·2', k[1], 4); eq('oraakkeli pass k(2)', oracles.pass({ P, A: [0, 4], x: 2 }), 4, 1e-9);
+}
+// Kuva 7.1: φ(s)=¾s²+¼ -> η=1/3; φ(s)=¼s²+¾ -> η=1
+eq('Kuva 7.1 η=1/3', oracles.eta({ coefs: [1 / 4, 0, 3 / 4], n: 1 }), 1 / 3, 1e-6);
+eq('Kuva 7.1 η=1', oracles.eta({ coefs: [3 / 4, 0, 1 / 4], n: 1 }), 1, 1e-6);
+// Esimerkki 9.5: var(R(60)) = 40·(1,9²+1,2²)·60 = 12120
+eq('Esim. 9.5 var', 40 * (1.9 ** 2 + 1.2 ** 2) * 60, 12120, 1e-6);
+// Jakso: syklit pituuksilla 2 ja 3 -> jakso 1; pelkkä 2-sykli -> 2
+eq('jakso 2- ja 3-sykleistä', period([[false, true, false], [true, false, true], [true, false, false]], 0), 1);
+eq('jakso 2-syklistä', period([[false, true], [true, false]], 0), 2);
+// Generaattori Q: 2 tilaa, 1->2 vauhti 2, 2->1 vauhti 3 -> pi=(3/5,2/5)
+{ const pi = stationaryQ([[F(-2), F(2)], [F(3), F(-3)]]); eq('2-tilainen πQ=0', pi[0], 3 / 5); }
+// TV: μ=(½,½,0), ν=(0,½,½) -> ½
+eq('TV-etäisyys', 0.5 * (0.5 + 0 + 0.5), 0.5);
+// Paluuaika: 2 tilaa, π=(3/7,4/7) -> E(T_1^+)=7/3
+eq('paluuaika oraakkeli', oracles.ret({ P: [[2 / 3, 1 / 3], [1 / 4, 3 / 4]], x: 0 }), 7 / 3, 1e-9);
+// S&S Esimerkki 3.4: θ=0,5 -> ρ(1)=0,4
+eq('S&S Esim. 3.4 MA(1) ρ(1)', armaAcf([], [0.5], 1)[1], 0.4, 1e-9);
+// S&S Esimerkki 3.5: θ=1/5, σ²=25 -> γ(0)=26, γ(1)=5
+eq('S&S Esim. 3.5 γ(0)', oracles.gamma({ phi: [], theta: [0.2], h: 0, s2: 25 }), 26, 1e-9);
+eq('S&S Esim. 3.5 γ(1)', oracles.gamma({ phi: [], theta: [0.2], h: 1, s2: 25 }), 5, 1e-9);
+// S&S Esimerkki 3.14: AR(1):n PACF φ22 = 0
+eq('S&S Esim. 3.14 AR(1) φ22=0', pacfFromAcf(armaAcf([0.7], [], 3), 3)[1], 0, 1e-9);
+// S&S Esimerkki 3.16: MA(1) φ22 = -θ²/(1+θ²+θ⁴)
+eq('S&S Esim. 3.16 MA(1) φ22', pacfFromAcf(armaAcf([], [0.5], 3), 3)[1], -0.25 / (1 + 0.25 + 0.0625), 1e-9);
+hand.forEach(([n, okk]) => console.log(`  ${okk ? '✓' : '✗'} ${n}`));
+
+console.log(`\nYhteensä ${total} generoitua kysymystä (${withOracle} riippumattomasti tarkistettu), ${hand.length} käsin laskettua tapausta, ${((Date.now() - t0) / 1000).toFixed(1)} s.`);
+if (failures) { console.error(`\nEPÄONNISTUI: ${failures} virhettä`); process.exit(1); }
+console.log('Kaikki testit läpi.');
