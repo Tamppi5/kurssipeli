@@ -100,6 +100,58 @@ function record(item, correct, choice) {
 }
 const examCfg = () => FC.examConfig(ctx.data, cs().gradeOverride);
 
+// Mallitehtävän itsearvio (kertaussivu): lasketaan yhtenä tenttitason (taso 5, ei vaihtoehtoja)
+// vastauksena aiheeseen. score 1 = osasin, 0,5 = osittain, 0 = en osannut. Saman päivän uusi
+// merkintä korvaa edellisen (tila palautetaan ensin), joten napin painelu ei kerrytä pisteitä.
+const SELF_LEVEL = 5;
+const SELF_LABEL = { 1: 'osasit', 0.5: 'osasit osittain', 0: 'et vielä osannut' };
+function recordSelfCheck(topic, score) {
+  const c = cs();
+  const day = store.today();
+  const key = `x:${topic}`;
+  const prev = c.selfChecks[topic];
+  const cfg = examCfg();
+  if (prev && prev.day === day && prev.before) {
+    const b = prev.before;
+    if (b.elo === undefined) delete c.elo[topic]; else c.elo[topic] = b.elo;
+    if (b.srs) c.srs[key] = b.srs; else delete c.srs[key];
+    if (b.stats) c.topicStats[topic] = b.stats; else delete c.topicStats[topic];
+    prev.log.pop();
+  }
+  const before = {
+    elo: c.elo[topic],
+    srs: c.srs[key] ? structuredClone(c.srs[key]) : null,
+    stats: c.topicStats[topic] ? { ...c.topicStats[topic] } : null,
+  };
+  const ptsBefore = cfg ? FC.estimate(ctx, c, cfg).pts : null;
+  const rec = L.srsUpdate(c.srs[key], score >= 1);
+  rec.topic = topic;
+  c.srs[key] = rec;
+  c.elo[topic] = L.eloUpdate(c.elo[topic], SELF_LEVEL, score);
+  const ts = c.topicStats[topic] || (c.topicStats[topic] = { n: 0, right: 0 });
+  ts.n++; if (score >= 1) ts.right++;
+  const log = prev?.log || [];
+  log.push({ day, score });
+  c.selfChecks[topic] = { day, score, before, log, ptsBefore: prev?.day === day ? prev.ptsBefore : ptsBefore };
+  if (!(prev && prev.day === day)) store.logAnswer(score >= 1);
+  FC.recordHistory(ctx, c, cfg, day);
+  store.save();
+}
+function selfCheckMsg(topic) {
+  const c = cs();
+  const sc = c.selfChecks[topic];
+  if (!sc) return 'Merkintä lasketaan tenttitason tehtävänä aiheen osaamiseen ja tenttiennusteeseen.';
+  const when = sc.day === store.today() ? 'Tänään' : sc.day.split('-').reverse().map(Number).slice(0, 2).join('.') + '.';
+  const R0 = sc.before.elo ?? L.ELO_START, R1 = c.elo[topic] ?? L.ELO_START;
+  const cfg = examCfg();
+  let fc = '';
+  if (cfg && sc.day === store.today() && sc.ptsBefore != null) {
+    const now = FC.estimate(ctx, c, cfg).pts;
+    fc = ` Tenttiennuste ${fmt1(sc.ptsBefore)} → <b>${fmt1(now)} p</b>.`;
+  }
+  return `${when} merkitty: ${SELF_LABEL[sc.score]}. Aiheen luokitus ${R0} → <b>${R1}</b>.${fc}${sc.log.length > 1 ? ` Merkintöjä yhteensä ${sc.log.length}.` : ''}`;
+}
+
 // ---------- sessiot ----------
 function startSession(opts) {
   clearInterval(examTimer);
@@ -729,6 +781,7 @@ function viewForecast() {
   <details class="card fc-how"><summary>Miten arvio lasketaan?</summary>
     <p>Jokaisella aiheella on painoarvo eli tentissä odotettavat pisteet${cfg.basis ? ` (${esc(cfg.basis)})` : ''}. Aiheen luokituksesta lasketaan todennäköisyys vastata oikein tenttitason kysymykseen. Monivalinnassa arvaamalla osuu neljäsosaan, joten se vähennetään: <i>osaa ratkaista</i> = (P(oikein) − ¼) / ¾. Arvio on painoarvojen ja näiden todennäköisyyksien tulojen summa.</p>
     <p>Tentissä lasketaan ja perustellaan ilman vaihtoehtoja, joten arvio on todennäköisesti hieman optimistinen. Vertaa sitä koeharjoitusten tuloksiin (vinoneliöt käyrällä). Vaihteluväli kapenee, kun vastauksia kertyy.</p>
+    <p>Kertaussivujen mallitehtävissä voit merkitä, osasitko ratkaista tehtävän itse. Merkintä nostaa tai laskee aiheen luokitusta kuin vaikeimman tason (5) vastaus (osasin = oikein, osittain = puoliksi, en osannut = väärin). Lisäksi se on suoraa näyttöä tenttitehtävän ratkaisemisesta: aiheen kolme viimeisintä itsearviota painavat ennusteessa yhteensä enemmän kuin monivalintaan perustuva arvio. Saman päivän uusi merkintä korvaa edellisen.</p>
   </details>
   <details class="card"><summary>Tenttipäivä ja arvosanarajat</summary>
     <label class="row"><span>Tenttipäivä</span><input type="date" id="examDate" value="${esc(c.examDate || '')}"></label>
@@ -771,11 +824,30 @@ function viewReview(topicId) {
     <ol class="rv-solution">${ex.steps.map((s, i) => `<li class="rv-step" data-step="${i}" ${i > 0 ? 'hidden' : ''}>${md(s, T)}</li>`).join('')}</ol>
     ${ex.answer ? `<p class="rv-answer" hidden><b>Vastaus:</b> ${md(ex.answer, T)}</p>` : ''}
     <div class="actions left"><button class="btn primary small" id="nextStep">Näytä seuraava vaihe</button><button class="btn small" id="allSteps">Näytä kaikki</button></div>
+    <div class="rv-self">
+      <p><b>Osasitko ratkaista tehtävän itse?</b> <span class="muted small">Ratkaise ensin paperilla ja vertaa sitten vaiheisiin.</span></p>
+      <div class="rv-self-btns" role="group" aria-label="Itsearvio">${[[1, '✓ Osasin'], [0.5, 'Osittain'], [0, 'En osannut']].map(([v, l]) => {
+        const sc = cs().selfChecks[t.id];
+        const on = sc && sc.day === store.today() && sc.score === v;
+        return `<button class="btn small${on ? ' primary' : ''}" data-self="${v}" aria-pressed="${on}">${l}</button>`;
+      }).join('')}</div>
+      <p class="muted small" id="selfMsg">${selfCheckMsg(t.id)}</p>
+    </div>
   </section>` : ''}
   <div class="actions"><button class="btn primary" data-practice="${esc(t.id)}">Harjoittele aihetta</button><a class="btn" href="#/map">Takaisin karttaan</a></div>
   ${nav('map')}`;
 }
-function bindReview() {
+function bindReview(topicId) {
+  document.querySelectorAll('[data-self]').forEach((b) => b.addEventListener('click', () => {
+    recordSelfCheck(topicId, Number(b.dataset.self));
+    document.querySelectorAll('[data-self]').forEach((x) => {
+      const on = x === b;
+      x.classList.toggle('primary', on);
+      x.setAttribute('aria-pressed', String(on));
+    });
+    document.getElementById('selfMsg').innerHTML = selfCheckMsg(topicId);
+    if (navigator.vibrate && store.load().settings.vibrate) navigator.vibrate(15);
+  }));
   document.querySelectorAll('[data-practice]').forEach((b) => b.addEventListener('click', () => startPractice(b.dataset.practice)));
   const steps = [...document.querySelectorAll('.rv-step')];
   const answer = document.querySelector('.rv-answer');
