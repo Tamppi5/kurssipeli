@@ -16,7 +16,7 @@
     {"id": "t10", "name": "Jatkuva-aikaiset ketjut", "ref": "Luvut 10–11"},
     {"id": "t11", "name": "MCMC", "ref": "Luku 12"}
   ],
-  "generators": ["mc-nstep", "mc-path", "mc-occupancy", "mc-stationary", "mc-classify", "mc-cost", "mc-passage", "mc-hitting", "gamblers-ruin", "mc-birthdeath", "mc-return", "pgf", "branching", "poisson", "poisson-variants", "ctmc", "mcmc"],
+  "generators": ["mc-nstep", "mc-path", "mc-occupancy", "mc-stationary", "mc-classify", "mc-cost", "mc-passage", "mc-hitting", "gamblers-ruin", "mc-birthdeath", "mc-return", "pgf", "branching", "poisson", "poisson-variants", "ctmc", "mcmc", "matrix-classify", "mc-closed", "icu-queue", "branching-binom", "half-life"],
   "questions": [
     {
       "id": "t1-01", "topic": "t1", "level": 1,
@@ -894,6 +894,166 @@
       ],
       "explain": "Luku 12.2: jos jotkin tilat ovat todennäköisyydeltään nollia, MH-ketju voi koostua useasta komponentista. Jos ehdotus on yhtenäinen ja $\\pi(x)>0$ kaikilla $x$, ketju on yhtenäinen ja $\\pi$ yksikäsitteinen.",
       "ref": "Luku 12.2, Lause 12.3"
+    },
+    {
+      "id": "x4-01", "topic": "t4", "level": 2,
+      "prompt": "Muropaketeissa on keräilykortti, jonka tyyppi on yksi neljästä, tasajakautuneesti ja muista paketeista riippumatta. Olkoon $X_t$ eri korttityyppien määrä $t$ paketin jälkeen. Mikä on siirtymätodennäköisyys $P(k,k+1)$, kun $k<4$?",
+      "calcFirst": true,
+      "choices": [
+        {"t": "$\\frac{4-k}{4}$", "ok": true, "why": ""},
+        {"t": "$\\frac14$", "ok": false, "why": "Uusi kortti on mikä tahansa niistä $4-k$ tyypistä, joita ei vielä ole, ei yksi tietty tyyppi.", "tag": "misread"},
+        {"t": "$\\frac{k}{4}$", "ok": false, "why": "Väärin päin: $k/4$ on todennäköisyys saada jo omistettu tyyppi, eli $P(k,k)$.", "tag": "complement"},
+        {"t": "$\\frac{1}{4-k}$", "ok": false, "why": "Tämä on käänteisluku. Odotettu odotusaika uuteen korttiin on $4/(4-k)$, mutta todennäköisyys on $(4-k)/4$.", "tag": "rate-vs-mean"}
+      ],
+      "explain": "Tilassa $k$ uusi paketti antaa uuden tyypin, jos kortti on jokin $4-k$ puuttuvasta tyypistä: $P(k,k+1)=(4-k)/4$ ja $P(k,k)=k/4$. Tila 4 on absorboiva.",
+      "ref": "Tentti 2/2025, tehtävä 4; Luku 1.2",
+      "diagram": {"layout": "line", "nodes": ["0", "1", "2", "3", "4"], "edges": [["0", "1", "1"], ["1", "1", "1/4"], ["1", "2", "3/4"], ["2", "2", "1/2"], ["2", "3", "1/2"], ["3", "3", "3/4"], ["3", "4", "1/4"], ["4", "4", "1"]]}
+    },
+    {
+      "id": "x4-02", "topic": "t4", "level": 3,
+      "prompt": "Keräilykorttiketjussa (4 tyyppiä, $X_0=0$) olkoon $T_2=\\min\\{t\\ge0: X_t=2\\}$. Laske $E(T_2)$.",
+      "calcFirst": true,
+      "choices": [
+        {"t": "$\\frac73$", "ok": true, "why": ""},
+        {"t": "$2$", "ok": false, "why": "Laskit lyhimmän polun. Toinen paketti voi sisältää saman kortin kuin ensimmäinen.", "tag": "shortest-path"},
+        {"t": "$\\frac43$", "ok": false, "why": "Unohdit ensimmäisen paketin: tilasta 0 tarvitaan yksi askel tilaan 1 ennen kuin odotetaan toista tyyppiä.", "tag": "forgot-plus-one"},
+        {"t": "$5$", "ok": false, "why": "Käytit uuden kortin todennäköisyytenä $1/4$, kun se on tilassa 1 $3/4$.", "tag": "complement"}
+      ],
+      "explain": "Ensiaskelyhtälöt (Lause 4.1): $k(2)=0$, $k(1)=1+\\tfrac14k(1)$, joten $k(1)=\\tfrac43$, ja $k(0)=1+k(1)=\\tfrac73$.",
+      "ref": "Lause 4.1; tentti 2/2025, tehtävä 4"
+    },
+    {
+      "id": "x4-03", "topic": "t4", "level": 4,
+      "prompt": "Keräilykorttiketjussa (4 tyyppiä, $X_0=0$): mikä on odotettu pakettien määrä, kunnes kaikki neljä tyyppiä on kerätty?",
+      "calcFirst": true,
+      "choices": [
+        {"t": "$\\frac{25}{3}$", "ok": true, "why": ""},
+        {"t": "$4$", "ok": false, "why": "Laskit lyhimmän polun. Kortit toistuvat, joten paketteja tarvitaan odotusarvoisesti enemmän.", "tag": "shortest-path"},
+        {"t": "$10$", "ok": false, "why": "Oletit $k+1$ pakettia uutta korttia kohden. Odotusaika tilassa $k$ on geometrinen, keskiarvo $4/(4-k)$.", "tag": "misread"},
+        {"t": "$\\frac{22}{3}$", "ok": false, "why": "Unohdit ensimmäisen paketin, joka tuo aina uuden kortin.", "tag": "forgot-plus-one"}
+      ],
+      "explain": "Tilassa $k$ uutta tyyppiä odotetaan geometrisesti onnistumistodennäköisyydellä $(4-k)/4$, keskimäärin $4/(4-k)$ pakettia (tai ensiaskelyhtälöt, Lause 4.1). Yhteensä $1+\\tfrac43+2+4=\\tfrac{25}{3}$.",
+      "ref": "Lause 4.1; tentti 2/2025, tehtävä 4"
+    },
+    {
+      "id": "x5-01", "topic": "t5", "level": 3,
+      "prompt": "Laudassa on kolme reikää. Joka kierroksella heitetään reilua kolmitahkoista noppaa: jos osoitettu reikä on tyhjä, siihen laitetaan tappi, muuten tappi poistetaan. Olkoon $X_t\\in\\{0,1,2,3\\}$ tappien määrä. Mikä on tasapainojakauman arvo $\\pi(1)$?",
+      "calcFirst": true,
+      "choices": [
+        {"t": "$\\frac38$", "ok": true, "why": ""},
+        {"t": "$\\frac14$", "ok": false, "why": "Oletit tasajakauman. Keskimmäiset tilat ovat todennäköisempiä.", "tag": "uniform"},
+        {"t": "$\\frac18$", "ok": false, "why": "Tämä on $\\pi(0)=\\pi(3)$.", "tag": "wrong-start"},
+        {"t": "$\\frac34$", "ok": false, "why": "Laskit $\\pi(1)+\\pi(2)$.", "tag": "misread"}
+      ],
+      "explain": "$P(k,k+1)=(3-k)/3$ ja $P(k,k-1)=k/3$. Syntymis-kuolemisketjun pareittaiset yhtälöt (Lause 5.9): $\\pi(k)\\tfrac{3-k}{3}=\\pi(k+1)\\tfrac{k+1}{3}$, joten $\\pi\\propto(1,3,3,1)$ ja $\\pi=(\\tfrac18,\\tfrac38,\\tfrac38,\\tfrac18)$.",
+      "ref": "Lause 5.9; tentti 12/2024, tehtävä 2",
+      "diagram": {"layout": "line", "nodes": ["0", "1", "2", "3"], "edges": [["0", "1", "1"], ["1", "0", "1/3"], ["1", "2", "2/3"], ["2", "1", "2/3"], ["2", "3", "1/3"], ["3", "2", "1"]]}
+    },
+    {
+      "id": "x5-02", "topic": "t5", "level": 4,
+      "prompt": "Tappipelissä (3 reikää, $P(k,k+1)=\\tfrac{3-k}{3}$, $P(k,k-1)=\\tfrac k3$) peli alkaa tyhjältä laudalta. Mikä on odotettu kulkuaika tilaan 3, eli $E(T_3\\mid X_0=0)$?",
+      "calcFirst": true,
+      "choices": [
+        {"t": "$10$", "ok": true, "why": ""},
+        {"t": "$3$", "ok": false, "why": "Laskit lyhimmän polun. Tappeja myös poistetaan matkalla.", "tag": "shortest-path"},
+        {"t": "$8$", "ok": false, "why": "$8=1/\\pi(3)$ on odotettu paluuaika tilaan 3 tilasta 3, ei kulkuaika tilasta 0.", "tag": "misread"},
+        {"t": "$9$", "ok": false, "why": "Tämä on $k(1)$, eli väärä lähtötila.", "tag": "wrong-start"}
+      ],
+      "explain": "Lause 4.1: $k(3)=0$, $k(2)=1+\\tfrac23k(1)$, $k(1)=1+\\tfrac13k(0)+\\tfrac23k(2)$, $k(0)=1+k(1)$. Sijoittamalla $k(1)=2+k(2)$, joten $k(2)=7$, $k(1)=9$ ja $k(0)=10$. (Tarkistus: paluuaika $1+k(2)=8=1/\\pi(3)$.)",
+      "ref": "Lause 4.1; tentti 12/2024, tehtävä 2"
+    },
+    {
+      "id": "x2-01", "topic": "t2", "level": 3,
+      "prompt": "Ketjun tilat ovat $\\{1,2,3,4\\}$ ja siirtymämatriisi on $$P=\\begin{pmatrix} \\tfrac12 & \\tfrac12 & 0 & 0 \\\\ 1 & 0 & 0 & 0 \\\\ 0 & 0 & 1 & 0 \\\\ 0 & 0 & \\tfrac12 & \\tfrac12 \\end{pmatrix}$$ Mitkä ovat kaksi eri tasapainojakaumaa?",
+      "calcFirst": true,
+      "choices": [
+        {"t": "$(\\tfrac23,\\tfrac13,0,0)$ ja $(0,0,1,0)$", "ok": true, "why": ""},
+        {"t": "$(\\tfrac12,\\tfrac12,0,0)$ ja $(0,0,\\tfrac12,\\tfrac12)$", "ok": false, "why": "Luit rivejä. Tasapaino ratkaistaan yhtälöistä $\\pi P=\\pi$, ei siirtymämatriisin riveistä.", "tag": "misread"},
+        {"t": "$(\\tfrac23,\\tfrac13,0,0)$ ja $(0,0,\\tfrac12,\\tfrac12)$", "ok": false, "why": "Tila 4 on väistyvä (siitä päästään tilaan 3 eikä takaisin), joten sen todennäköisyys tasapainossa on 0.", "tag": "misread"},
+        {"t": "$(\\tfrac14,\\tfrac14,\\tfrac14,\\tfrac14)$ ja $(0,0,1,0)$", "ok": false, "why": "Tasajakauma ei toteuta yhtälöitä, koska sarakesummat eivät ole 1.", "tag": "uniform"}
+      ],
+      "explain": "Absorboivat komponentit ovat $\\{1,2\\}$ ja $\\{3\\}$. Komponentissa $\\{1,2\\}$: $\\pi(2)=\\tfrac12\\pi(1)$, joten $(\\tfrac23,\\tfrac13)$. Tila 3 on absorboiva: $(0,0,1,0)$. Niiden kuperat yhdistelmät ovat myös tasapainojakaumia.",
+      "ref": "Kaavat (2.1)–(2.3), Esimerkki 2.5; tentti 2/2025, tehtävä 1",
+      "diagram": {"layout": "circle", "nodes": ["1", "2", "3", "4"], "edges": [["1", "1", "1/2"], ["1", "2", "1/2"], ["2", "1", "1"], ["3", "3", "1"], ["4", "3", "1/2"], ["4", "4", "1/2"]]}
+    },
+    {
+      "id": "x2-02", "topic": "t4", "level": 4,
+      "prompt": "Samassa ketjussa ($P(1,1)=P(1,2)=\\tfrac12$, $P(2,1)=1$, $P(3,3)=1$, $P(4,3)=P(4,4)=\\tfrac12$): mikä on odotettu kulkuaika tilasta 4 tilaan 1?",
+      "calcFirst": true,
+      "choices": [
+        {"t": "$\\infty$", "ok": true, "why": ""},
+        {"t": "$2$", "ok": false, "why": "Laskit geometrisen odotusajan tilasta 4 poistumiseen. Tilasta 4 päästään vain tilaan 3, joka on absorboiva.", "tag": "misread"},
+        {"t": "$3$", "ok": false, "why": "Tilasta 4 ei ole polkua tilaan 1.", "tag": "shortest-path"},
+        {"t": "$1$", "ok": false, "why": "Tilasta 4 ei ole polkua tilaan 1.", "tag": "shortest-path"}
+      ],
+      "explain": "Tilasta 4 siirrytään vain tiloihin 3 ja 4, ja tila 3 on absorboiva. Tilaan 1 ei siis päästä koskaan: $T_{\\{1\\}}=\\infty$ ja $k_{\\{1\\}}(4)=\\infty$ (vrt. alaviite Lauseen 4.1 yhteydessä).",
+      "ref": "Lause 4.1; tentti 2/2025, tehtävä 1",
+      "diagram": {"layout": "circle", "nodes": ["1", "2", "3", "4"], "edges": [["1", "1", "1/2"], ["1", "2", "1/2"], ["2", "1", "1"], ["3", "3", "1"], ["4", "3", "1/2"], ["4", "4", "1/2"]]}
+    },
+    {
+      "id": "x10-01", "topic": "t10", "level": 1,
+      "prompt": "Teho-osastolle saapuu potilaita eksponenttijakautuneiden väliaikojen välein, ja hoitoajat ovat eksponenttijakautuneita ja toisistaan riippumattomia. Miksi varattujen petien määrä $X_t$ on jatkuva-aikainen Markov-ketju?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Eksponenttijakauma on muistiton, joten tuleva kehitys riippuu vain nykyisestä varattujen petien määrästä.", "ok": true, "why": ""},
+        {"t": "Koska petejä on äärellinen määrä.", "ok": false, "why": "Äärellinen tila-avaruus ei tee prosessista Markov-ketjua. Esimerkiksi vakiopituisilla hoitoajoilla historia vaikuttaisi.", "tag": "misread"},
+        {"t": "Koska potilaita saapuu keskimäärin tasaisesti.", "ok": false, "why": "Keskimääräinen tasaisuus ei riitä. Ratkaisevaa on, että odotusajat ovat muistittomia.", "tag": "misread"},
+        {"t": "Koska hoitoaika on keskimäärin vakio.", "ok": false, "why": "Keskiarvo ei kerro muistittomuudesta. Vakiopituinen hoitoaika rikkoisi Markov-ominaisuuden.", "tag": "misread"}
+      ],
+      "explain": "Lause 8.7: eksponenttijakauma on ainoa muistiton jakauma. Koska kaikki jäljellä olevat ajat ovat jälleen eksponenttijakautuneita tilasta riippuvilla vauhdeilla, tuleva kehitys riippuu vain nykytilasta (Luku 11.1).",
+      "ref": "Lauseet 8.7 ja 11.1; tentit 2/2025 ja 12/2025, tehtävä 2"
+    },
+    {
+      "id": "x10-02", "topic": "t10", "level": 3,
+      "prompt": "Teho-osasto on maanantaiaamuna tyhjä. Vertaa todennäköisyyksiä: (a) yhtään potilasta ei saavu seuraavien 12 tunnin aikana ja (b) osasto on tyhjä 12 tunnin kuluttua. Kumpi on suurempi?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "(b) on suurempi: osasto voi olla tyhjä myös, jos potilas saapui ja ehti lähteä.", "ok": true, "why": ""},
+        {"t": "(a) on suurempi, koska aikaa on kulunut.", "ok": false, "why": "Tapahtuma (a) sisältyy tapahtumaan (b), joten (b) on vähintään yhtä todennäköinen.", "tag": "reversed"},
+        {"t": "Ne ovat yhtä suuria: tyhjä osasto pysyy tyhjänä vain, jos ketään ei saavu.", "ok": false, "why": "Saapunut potilas voi ehtiä lähteä 12 tunnin aikana, ja sillä on positiivinen todennäköisyys.", "tag": "misread"},
+        {"t": "Niitä ei voi verrata ilman matriisieksponenttia.", "ok": false, "why": "Vertailuun riittää huomata, että (a) sisältyy tapahtumaan (b).", "tag": "misread"}
+      ],
+      "explain": "(a) on $P(N(\\tfrac12)=0)=e^{-\\lambda/2}$ (Poisson-prosessi). (b) on $P_{1/2}(0,0)$, joka sisältää tapauksen (a) sekä polut, joissa potilaita saapuu ja lähtee. Siksi (b) > (a).",
+      "ref": "Luku 8.2, Lause 10.5; tentti 2/2025, tehtävä 2"
+    },
+    {
+      "id": "x10-03", "topic": "t10", "level": 2,
+      "prompt": "Johdossa on kaksi potentiaalikuoppaa. Tilassa $01$ ensimmäinen kuoppa on tyhjä ja toisessa on elektroni. Uusia elektroneja yrittää ensimmäiseen kuoppaan vauhdilla 10/μs, ja toisen kuopan elektroni poistuu vauhdilla 1/μs. Millä todennäköisyydellä uusi elektroni tulee ennen kuin nykyinen poistuu?",
+      "calcFirst": true,
+      "choices": [
+        {"t": "$\\frac{10}{11}$", "ok": true, "why": ""},
+        {"t": "$\\frac{1}{11}$", "ok": false, "why": "Väärin päin: laskit todennäköisyyden, että elektroni poistuu ensin.", "tag": "complement"},
+        {"t": "$\\frac12$", "ok": false, "why": "Tapahtumat eivät ole yhtä todennäköisiä; voittaja valitaan vauhtien suhteessa.", "tag": "uniform"},
+        {"t": "$\\frac{20}{23}$", "ok": false, "why": "Lisäsit kuopasta 1 kuoppaan 2 siirtymisen vauhdin $\\tfrac12$, mutta tilassa $01$ ensimmäinen kuoppa on tyhjä.", "tag": "misread"}
+      ],
+      "explain": "Muistiton kilpailu (Lause 9.10): voittaja on $j$ todennäköisyydellä $\\lambda_j/\\sum\\lambda$. Tässä $10/(10+1)=\\tfrac{10}{11}$, eli hyppytodennäköisyys $P^*(01,11)=Q(01,11)/\\lambda(01)$ (Lause 11.4).",
+      "ref": "Lauseet 9.10 ja 11.4; tentti 12/2024, tehtävä 3"
+    },
+    {
+      "id": "x10-04", "topic": "t10", "level": 3,
+      "prompt": "Samassa elektronimallissa (tilassa $01$: tulo vauhdilla 10/μs, poistuminen vauhdilla 1/μs): mikä on odotettu aika, jonka ketju viipyy tilassa $01$?",
+      "calcFirst": true,
+      "choices": [
+        {"t": "$\\frac{1}{11}$ μs", "ok": true, "why": ""},
+        {"t": "$1$ μs", "ok": false, "why": "Huomioit vain poistumisen. Myös uuden elektronin tulo vaihtaa tilaa.", "tag": "one-step"},
+        {"t": "$\\frac{1}{10}$ μs", "ok": false, "why": "Huomioit vain uuden elektronin tulon.", "tag": "one-step"},
+        {"t": "$11$ μs", "ok": false, "why": "Sekoitit vauhdin ja odotusajan: viipymäaika on $\\mathrm{Exp}(11)$, odotusarvo $1/11$.", "tag": "rate-vs-mean"}
+      ],
+      "explain": "Lause 11.1: viipymäaika on $\\mathrm{Exp}(\\lambda(x))$, missä $\\lambda(01)=10+1=11$. Odotusarvo on $1/11$ μs.",
+      "ref": "Lause 11.1; tentti 12/2024, tehtävä 3"
+    },
+    {
+      "id": "x9-01", "topic": "t9", "level": 3,
+      "prompt": "Näytteessä on $n_1$ atomia hajoamisvauhdilla $\\lambda_1$ ja $n_2$ atomia vauhdilla $\\lambda_2$; atomien määrät oletetaan vakioiksi. Laite havaitsee kunkin hajoamisen muista riippumatta todennäköisyydellä $1/1200$. Millainen prosessi havaittujen hajoamisten määrä $N_M(t)$ on?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Poisson-prosessi intensiteetillä $(n_1\\lambda_1+n_2\\lambda_2)/1200$", "ok": true, "why": ""},
+        {"t": "Poisson-prosessi intensiteetillä $n_1\\lambda_1+n_2\\lambda_2$", "ok": false, "why": "Unohdit harvennuksen: vain joka 1200. hajoaminen (keskimäärin) havaitaan.", "tag": "forgot-thinning"},
+        {"t": "Ei Poisson-prosessi, koska havaitseminen on satunnaista.", "ok": false, "why": "Riippumaton harvennus säilyttää Poisson-ominaisuuden (Lause 9.7).", "tag": "misread"},
+        {"t": "Poisson-prosessi intensiteetillä $(\\lambda_1+\\lambda_2)/1200$", "ok": false, "why": "Jokainen atomi hajoaa itsenäisesti, joten intensiteetit kerrotaan atomien määrillä.", "tag": "missing-factor"}
+      ],
+      "explain": "Superpositio (Lause 9.2): $n_1+n_2$ riippumatonta atomia antavat Poisson-prosessin intensiteetillä $n_1\\lambda_1+n_2\\lambda_2$. Harvennus (Lause 9.7) todennäköisyydellä $1/1200$ antaa intensiteetin $(n_1\\lambda_1+n_2\\lambda_2)/1200$.",
+      "ref": "Lauseet 9.2 ja 9.7; tentti 12/2024, tehtävä 4"
     }
   ]
 }

@@ -11,7 +11,7 @@ Mukana olevat kurssit:
 
 | Kurssi | Käsitekysymyksiä | Generaattoreita | Aiheita |
 |---|---|---|---|
-| MS-C2111 Stochastic Processes | 67 | 17 | 11 |
+| MS-C2111 Stochastic Processes | 79 | 22 | 11 |
 | MS-C2128 Prediction and Time Series Analysis | 26 | 7 | 5 |
 
 ---
@@ -114,7 +114,7 @@ Ajaa jokaisen generaattorin 1000 kertaa jokaisella vaikeustasolla 1–5 ja tarki
 * KaTeX jäsentää jokaisen kaavan
 * sama siemen tuottaa saman kysymyksen
 
-Lisäksi testi tarkistaa oikean vastauksen **riippumattomasti**: generaattorit laskevat tarkasti murtoluvuilla, ja testi laskee saman tuloksen eri menetelmällä (liukuluvut, iterointi, ψ-painot) ja vertaa. Mukana on myös käsin laskettuja tapauksia monisteen ja kirjan esimerkeistä (esim. Esimerkki 4.8 ruletti, Kuva 7.1, Esimerkki 9.5, S&S Esimerkit 3.4, 3.5, 3.14 ja 3.16). Valinnainen argumentti muuttaa toistojen määrän: `node tools/test-generators.mjs 200`.
+Lisäksi testi tarkistaa oikean vastauksen **riippumattomasti**: generaattorit laskevat tarkasti murtoluvuilla, ja testi laskee saman tuloksen eri menetelmällä (liukuluvut, iterointi, ψ-painot) ja vertaa. Mukana on myös käsin laskettuja tapauksia monisteen ja kirjan esimerkeistä (esim. Esimerkki 4.8 ruletti, Kuva 7.1, Esimerkki 9.5, S&S Esimerkit 3.4, 3.5, 3.14 ja 3.16) sekä vanhoista tenteistä (teho-osasto, keräilykortit, tappipeli, epidemia). Koko ajo kestää muutamia minuutteja. Valinnainen argumentti muuttaa toistojen määrän: `node tools/test-generators.mjs 200`.
 
 ```bash
 node tools/validate.mjs
@@ -227,4 +227,11 @@ tools/      validate.mjs · test-generators.mjs · build-sw.mjs · make-icons.mj
 
 * **Viitteet.** MS-C2111:n viitteet (Lause, Esimerkki, kaava) ovat monisteen *Leskelä & Peltola, Lectures on Stochastic processes* (26.11.2025) numeroinnin mukaisia. MS-C2128:n viitteet ovat kurssikansion Shumway & Stoffer -PDF:n (**3. painos**) mukaisia. Kurssi käyttää vuoden 2025 painosta, joten numerot voivat poiketa.
 * **Pakat ovat Clauden kirjoittamia.** Valmista `ms-c2111.json`-pakkaa ei ollut kansiossa, joten molemmat pakat on kirjoitettu suoraan materiaalista. Generaattorit on testattu kattavasti, mutta käsitekysymykset kannattaa tarkistaa toisella mallilla (liite B) ja ilmoittaa virheet pelin *Ilmoita*-painikkeella.
-* **Vanhoja tenttejä ei käytetty.** Kansion tiedostot `16081.pdf`, `16252.pdf` ja `16423.pdf` ovat skannattuja kuvia ilman tekstiä, joten niitä ei käytetty vaikeuden kalibrointiin.
+* **Vanhat tentit.** MS-C2111:n tentit 11.12.2024, 19.2.2025 ja 10.12.2025 on käyty läpi, ja niiden toistuville tehtävätyypeille on omat generaattorit:
+  * `matrix-classify`: mitkä matriisit ovat siirtymä- tai generaattorimatriiseja, ja millä on yksikäsitteinen tasapaino tai alkutilasta riippumaton raja
+  * `mc-closed`: tasapainojakaumien määrä sekä raja eri alkutiloista
+  * `icu-queue`: teho-osaston jonomalli (generaattori, tasapaino, saapuvan potilaan näkemä tila, odotusaika)
+  * `branching-binom`: epidemia binomijakautuneilla jälkeläisillä, myös käänteistehtävä "millä $p$:llä $\eta$ on annettu"
+  * `half-life`: puoliintumisaika, superpositio ja harvennus
+
+  Lisäksi pakassa on tarinatehtäviä tenttien tyyliin (keräilykortit, tappipeli, elektronit, uraani, epäyhtenäinen ketju), ja testeissä on käsin laskettuja tapauksia tenttien vastauksista. Peli ei harjoita perustelujen kirjoittamista, joten vanhoja tenttejä kannattaa laskea myös paperilla.

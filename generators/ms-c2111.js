@@ -1368,6 +1368,514 @@ const mcmc = withRetry((rng, level) => {
 });
 
 // ============================================================
+// Tenttityyppi: matriisien tunnistus (tentit 12/2024 ja 12/2025, tehtävä 1)
+// ============================================================
+const decT = (x) => {
+  if (Number.isInteger(x)) return String(x);
+  return (x < 0 ? '-' : '') + Math.abs(x).toFixed(1).replace('.', '{,}');
+};
+const pmatDec = (M) => `\\begin{pmatrix} ${M.map((r) => r.map(decT).join(' & ')).join(' \\\\ ')} \\end{pmatrix}`;
+const emptyAdj = (n) => Array.from({ length: n }, () => Array(n).fill(false));
+function tenthsFromAdj(rng, adj) {
+  return adj.map((r) => {
+    const cols = r.map((e, j) => (e ? j : -1)).filter((j) => j >= 0);
+    const parts = splitInt(rng, 10, cols.length);
+    const row = Array(r.length).fill(0);
+    cols.forEach((j, i) => { row[j] = parts[i] / 10; });
+    return row;
+  });
+}
+function adjIrrAperiodic(rng, n = 3) {
+  for (let i = 0; i < 200; i++) {
+    const adj = emptyAdj(n);
+    for (let x = 0; x < n; x++) rng.sample([...Array(n).keys()], rng.int(1, n)).forEach((y) => { adj[x][y] = true; });
+    if (isIrreducible(adj) && period(adj, 0) === 1) return adj;
+  }
+  throw new Retry('aper');
+}
+function adjIrrPeriodic(rng, n = 3) {
+  const [a, b, c] = rng.shuffle([0, 1, 2]);
+  const adj = emptyAdj(n);
+  if (rng.chance(0.5)) { adj[a][b] = adj[b][c] = adj[c][a] = true; } // 3-sykli, jakso 3
+  else { adj[a][b] = adj[a][c] = adj[b][a] = adj[c][a] = true; } // kaksijakoinen, jakso 2
+  return adj;
+}
+function adjMultiClosed(rng, n = 3) {
+  const [a, b, c] = rng.shuffle([0, 1, 2]);
+  const adj = emptyAdj(n);
+  const kind = rng.int(0, 2);
+  if (kind === 0) { adj[a][a] = adj[b][b] = true; adj[c][a] = adj[c][b] = true; if (rng.chance(0.5)) adj[c][c] = true; }
+  else if (kind === 1) { adj[a][b] = adj[b][a] = true; if (rng.chance(0.5)) adj[a][a] = true; adj[c][c] = true; }
+  else { adj[a][a] = adj[b][b] = adj[c][c] = true; }
+  return adj;
+}
+const compText = (adj) => {
+  const { comps, absorbing } = components(adj);
+  return comps.filter((_, i) => absorbing[i]).map((cc) => `$\\{${cc.map(lbl).join(',')}\\}$`).join(' ja ');
+};
+function randomGen(rng, n = 3) {
+  const Q = Array.from({ length: n }, () => Array(n).fill(0));
+  for (let x = 0; x < n; x++) {
+    rng.sample([...Array(n).keys()].filter((y) => y !== x), rng.int(1, n - 1)).forEach((y) => { Q[x][y] = rng.int(1, 4); });
+    Q[x][x] = -Q[x].reduce((s, v) => s + v, 0);
+  }
+  return Q;
+}
+
+const matrixClassify = withRetry((rng, level) => {
+  const kind = [null, 'transition', 'generator', 'unique', 'limit', rng.pick(['unique', 'limit'])][level];
+  const opt = (M, why, tag) => ({ t: `$${pmatDec(M)}$`, why, tag });
+  if (kind === 'transition') {
+    const S = tenthsFromAdj(rng, adjIrrAperiodic(rng));
+    const T0 = tenthsFromAdj(rng, adjIrrAperiodic(rng));
+    const colS = transposeNum(T0);
+    need(colS.some((r) => Math.abs(r.reduce((s, v) => s + v, 0) - 1) > 1e-9), 'doubly');
+    const neg = tenthsFromAdj(rng, adjIrrAperiodic(rng));
+    const i = rng.int(0, 2), j = (i + 1) % 3, k = (i + 2) % 3;
+    const d = rng.int(1, 3) / 10;
+    neg[i] = [0, 0, 0]; neg[i][j] = 1 + d; neg[i][k] = -d;
+    const bad = tenthsFromAdj(rng, adjIrrAperiodic(rng));
+    const bi = rng.int(0, 2); bad[bi][bad[bi].findIndex((v) => v > 0)] += 0.1;
+    const choices = buildChoices(rng, opt(S), [
+      opt(colS, 'Sarakesummat ovat 1, mutta rivisummat eivät. Siirtymämatriisissa jokainen rivi on jakauma (kaava 1.1).', 'transpose'),
+      opt(randomGen(rng), 'Rivisummat ovat 0 ja lävistäjä on negatiivinen: tämä on generaattorimatriisi, ei siirtymämatriisi.', 'misread'),
+      opt(neg, 'Rivisumma on 1, mutta matriisissa on negatiivinen alkio. Todennäköisyydet ovat välillä $[0,1]$.', 'misread'),
+      opt(bad, 'Yhden rivin summa on $1{,}1$. Jokaisen rivin summan pitää olla 1.', 'misread'),
+    ], 'any');
+    return question({
+      topic: 't2', level, calcFirst: false,
+      prompt: 'Mikä matriiseista on siirtymämatriisi (transition matrix) tila-avaruudella $\\{1,2,3\\}$?',
+      choices,
+      explain: 'Siirtymämatriisin alkiot ovat välillä $[0,1]$, ja jokaisen rivin summa on 1 (kaava 1.1). Oikeassa vaihtoehdossa molemmat ehdot täyttyvät.',
+      ref: 'Kaava (1.1)', kind: 'any',
+    });
+  }
+  if (kind === 'generator') {
+    const G = randomGen(rng);
+    const flip = randomGen(rng).map((r) => r.map((v) => -v || 0));
+    const off = randomGen(rng); const oi = rng.int(0, 2); const oj = (oi + 1) % 3; off[oi][oj] += 1;
+    const negOff = randomGen(rng); const ni = rng.int(0, 2), nj = (ni + 1) % 3, nk = (ni + 2) % 3;
+    const a = rng.int(1, 3); negOff[ni] = [0, 0, 0]; negOff[ni][ni] = -a; negOff[ni][nj] = a + 1; negOff[ni][nk] = -1;
+    const choices = buildChoices(rng, opt(G), [
+      opt(tenthsFromAdj(rng, adjIrrAperiodic(rng)), 'Rivisummat ovat 1: tämä on siirtymämatriisi. Generaattorin rivisummat ovat 0.', 'misread'),
+      opt(flip, 'Etumerkit väärin päin: lävistäjän ulkopuoliset alkiot (vauhdit) ovat ei-negatiivisia ja lävistäjä ei-positiivinen.', 'sign'),
+      opt(off, 'Yhden rivin summa ei ole 0.', 'misread'),
+      opt(negOff, 'Rivisumma on 0, mutta lävistäjän ulkopuolella on negatiivinen alkio. Siirtymävauhdit ovat ei-negatiivisia.', 'sign'),
+    ], 'any');
+    return question({
+      topic: 't2', level, calcFirst: false,
+      prompt: 'Mikä matriiseista on jatkuva-aikaisen Markov-ketjun generaattorimatriisi (generator matrix)?',
+      choices,
+      explain: 'Lemma 10.8: generaattorin rivisummat ovat 0, lävistäjän ulkopuoliset alkiot ovat $\\ge0$ ja lävistäjä on $Q(x,x)=-\\sum_{y\\ne x}Q(x,y)\\le0$.',
+      ref: 'Lemma 10.8', kind: 'any',
+    });
+  }
+  if (kind === 'unique') {
+    const correctAdj = level === 5 ? adjIrrPeriodic(rng) : (rng.chance(0.6) ? adjIrrAperiodic(rng) : adjIrrPeriodic(rng));
+    const per = period(correctAdj, 0);
+    const wrongs = [0, 1, 2, 3].map(() => {
+      const adj = adjMultiClosed(rng);
+      return opt(tenthsFromAdj(rng, adj), `Absorboivia komponentteja on useita (${compText(adj)}), joten tasapainojakaumia on äärettömän monta (niiden kuperat yhdistelmät).`, 'multi-closed');
+    });
+    const choices = buildChoices(rng, opt(tenthsFromAdj(rng, correctAdj)), wrongs, 'any');
+    return question({
+      topic: 't2', level, calcFirst: false,
+      prompt: 'Millä siirtymämatriiseista on yksikäsitteinen tasapainojakauma (unique invariant distribution)?',
+      choices,
+      explain: `Oikea matriisi on yhtenäinen (irreducible), joten Lauseen 2.8 mukaan tasapainojakauma on yksikäsitteinen.${per > 1 ? ` Ketju on jaksollinen (jakso ${per}), mutta jaksollisuus ei estä yksikäsitteisyyttä; se vaikuttaa vain suppenemiseen.` : ''} Muissa on useita absorboivia komponentteja.`,
+      ref: 'Lauseet 2.1 ja 2.8', kind: 'any',
+    });
+  }
+  // limit
+  const pAdj = adjIrrPeriodic(rng);
+  const wrongs = [
+    opt(tenthsFromAdj(rng, pAdj), `Ketju on yhtenäinen mutta jaksollinen (jakso ${period(pAdj, 0)}), joten $P^t$ ei suppene.`, 'assumed-aperiodic'),
+    ...[0, 1, 2].map(() => {
+      const adj = adjMultiClosed(rng);
+      return opt(tenthsFromAdj(rng, adj), `Absorboivia komponentteja on useita (${compText(adj)}): raja riippuu siitä, mihin komponenttiin ketju päätyy, eli alkutilasta.`, 'multi-closed');
+    }),
+  ];
+  const choices = buildChoices(rng, opt(tenthsFromAdj(rng, adjIrrAperiodic(rng))), [wrongs[0], ...rng.shuffle(wrongs.slice(1))], 'any');
+  return question({
+    topic: 't2', level, calcFirst: false,
+    prompt: 'Millä siirtymämatriiseista on rajajakauma (limiting distribution), joka ei riipu alkutilasta?',
+    choices,
+    explain: 'Konvergenssilause (Lause 2.14): yhtenäisellä ja jaksottomalla ketjulla $\\mu_0P^t\\to\\pi$ kaikilla alkujakaumilla. Oikea matriisi on yhtenäinen, ja siinä on silmukka tai eripituisia syklejä, joten se on jaksoton.',
+    ref: 'Lause 2.14', kind: 'any',
+  });
+});
+function transposeNum(M) { return M[0].map((_, j) => M.map((r) => r[j])); }
+
+// ============================================================
+// Tenttityyppi: tasapainojakaumien määrä ja raja eri alkutiloista (tentit 2/2025 ja 12/2025)
+// ============================================================
+const mcClosed = withRetry((rng, level) => {
+  const n = level <= 2 ? 5 : 6;
+  const idx = rng.shuffle([...Array(n).keys()]);
+  const A = idx.slice(0, 2);
+  const bSize = n === 6 && rng.chance(0.5) ? 3 : 2;
+  const B = idx.slice(2, 2 + bSize);
+  const T = idx.slice(2 + bSize);
+  const adj = emptyAdj(n);
+  adj[A[0]][A[1]] = adj[A[1]][A[0]] = true;
+  if (rng.chance(0.5)) adj[A[rng.int(0, 1)]][A[rng.int(0, 1)]] = true;
+  if (bSize === 2) { adj[B[0]][B[1]] = adj[B[1]][B[0]] = true; if (rng.chance(0.5)) adj[B[0]][B[0]] = true; }
+  else { adj[B[0]][B[1]] = adj[B[1]][B[2]] = adj[B[2]][B[0]] = true; if (rng.chance(0.5)) adj[B[0]][B[2]] = true; }
+  T.forEach((t, i) => {
+    adj[t][rng.pick(i % 2 === 0 ? A : B)] = true;
+    if (rng.chance(0.6)) adj[t][rng.pick([...A, ...B, ...T.filter((u) => u !== t)])] = true;
+  });
+  const countVariant = level <= 2;
+  if (countVariant && rng.chance(0.45)) adj[B[0]][A[0]] = true; // B ei enää suljettu
+  const { comps, absorbing, comp } = components(adj);
+  const closed = comps.filter((_, i) => absorbing[i]);
+  const note = 'Nuoli $x\\to y$ tarkoittaa, että $P(x,y)>0$.';
+  const closedTxt = closed.map((cc) => `$\\{${cc.map(lbl).join(',')}\\}$`).join(' ja ');
+  if (countVariant) {
+    const k = closed.length;
+    const all = {
+      one: { t: 'Täsmälleen yksi', why: `Absorboivia komponentteja on ${k} (${closedTxt}). Kullakin on oma tasapainojakaumansa, ja niiden kuperat yhdistelmät ovat myös tasapainojakaumia.`, tag: 'multi-closed' },
+      none: { t: 'Ei yhtään', why: 'Lause 2.1: jokaisella äärellisellä Markov-ketjulla on ainakin yksi tasapainojakauma.', tag: 'misread' },
+      two: { t: 'Täsmälleen kaksi', why: 'Jos $\\pi$ ja $\\pi\'$ ovat tasapainojakaumia, myös $\\alpha\\pi+(1-\\alpha)\\pi\'$ on, kaikilla $\\alpha\\in[0,1]$. Määrä on siis joko yksi tai äärettömän monta.', tag: 'multi-closed' },
+      inf: { t: 'Äärettömän monta', why: `Absorboivia komponentteja on vain yksi (${closedTxt}). Väistyvien tilojen todennäköisyys tasapainossa on 0, joten tasapainojakauma on yksikäsitteinen.`, tag: 'multi-closed' },
+    };
+    const correctKey = k === 1 ? 'one' : 'inf';
+    const choices = buildChoices(rng, { t: all[correctKey].t }, Object.entries(all).filter(([kk]) => kk !== correctKey).map(([, v]) => v), 'any');
+    return question({
+      topic: 't2', level, calcFirst: false,
+      prompt: `Markov-ketjun siirtymäkaavio on kuvassa. ${note} Montako tasapainojakaumaa (invariant distribution) ketjulla on?`,
+      choices,
+      explain: `Absorboivat (suljetut) komponentit: ${closedTxt}. ${k === 1 ? 'Kun absorboivia komponentteja on yksi, tasapainojakauma on yksikäsitteinen ja keskittyy siihen.' : 'Kullakin absorboivalla komponentilla on oma tasapainojakaumansa, ja niiden kuperat yhdistelmät ovat myös tasapainojakaumia (vrt. Esimerkki 2.5), joten niitä on äärettömän monta.'}`,
+      ref: 'Lause 2.1, Luku 2.3, Esimerkki 2.5', diagram: adjDiagram(adj), kind: 'any',
+    });
+  }
+  need(closed.length === 2, 'two closed');
+  const startClass = rng.pick(closed);
+  const x0 = rng.pick(startClass);
+  const per = period(adj, x0);
+  const cTxt = `$\\{${comps[comp[x0]].map(lbl).join(',')}\\}$`;
+  const yes = { t: `Kyllä: raja on komponentin ${cTxt} tasapainojakauma.` };
+  const noPer = { t: `Ei: komponentti ${cTxt} on jaksollinen, joten $P(X_t=y)$ vuorottelee.` };
+  const noIrr = { t: 'Ei, koska ketju ei ole yhtenäinen.', why: per === 1 ? 'Yhtenäisyyttä ei tarvita: ketju pysyy jaksottomassa suljetussa komponentissa, joka on itsessään yhtenäinen ja jaksoton ketju.' : 'Syy ei ole epäyhtenäisyys vaan jaksollisuus: jaksottomasta suljetusta komponentista raja olisi olemassa.', tag: 'misread' };
+  const sameAll = { t: 'Kyllä, ja raja on sama kaikista alkutiloista.', why: `Absorboivia komponentteja on kaksi (${closedTxt}), joten raja riippuu alkutilasta.`, tag: 'multi-closed' };
+  let correct, wr;
+  if (per === 1) {
+    correct = yes;
+    wr = [{ ...noPer, why: `Komponentin jakso on 1 (siinä on silmukka tai eripituisia syklejä), joten se on jaksoton.`, tag: 'assumed-aperiodic' }, noIrr, sameAll];
+  } else {
+    correct = noPer;
+    wr = [{ ...yes, why: `Tasapainojakauma on olemassa, mutta komponentin jakso on ${per}, joten jakauma ei suppene.`, tag: 'assumed-aperiodic' }, noIrr, sameAll];
+  }
+  const choices = buildChoices(rng, correct, wr, 'any');
+  return question({
+    topic: 't2', level, calcFirst: false,
+    prompt: `Markov-ketjun siirtymäkaavio on kuvassa. ${note} Ketju alkaa tilasta $X_0=${lbl(x0)}$. Onko ketjulla rajajakauma $\\lim_{t\\to\\infty}P(X_t=y\\mid X_0=${lbl(x0)})$?`,
+    choices,
+    explain: `Tila ${lbl(x0)} kuuluu suljettuun komponenttiin ${cTxt}, josta ketju ei poistu. Komponentti on itsessään yhtenäinen ketju, jonka jakso on ${per}. ${per === 1 ? 'Konvergenssilauseen (Lause 2.14) mukaan jakauma suppenee komponentin tasapainojakaumaan.' : 'Jaksollisessa ketjussa $P(X_t=y)$ vuorottelee, joten rajaa ei ole (vrt. Esimerkki 2.12).'} Toisesta absorboivasta komponentista alkava ketju päätyisi eri rajaan.`,
+    ref: 'Lause 2.14, Luku 2.4', diagram: adjDiagram(adj), kind: 'any',
+  });
+});
+
+// ============================================================
+// Tenttityyppi: teho-osasto (tentit 2/2025 ja 12/2025, tehtävä 2)
+// ============================================================
+const QLAM = [F(1, 2), F(3, 10), F(1), F(2)];
+const icuQueue = withRetry((rng, level) => {
+  const c = rng.int(2, 3);
+  const lam = rng.pick(QLAM);
+  const m = rng.int(2, 5);
+  const mu = F(1, m);
+  const n = c + 1;
+  const Q = Array.from({ length: n }, () => Array(n).fill(ZERO));
+  for (let k = 0; k < n; k++) {
+    if (k < c) Q[k][k + 1] = lam;
+    if (k > 0) Q[k][k - 1] = mu.mul(k);
+    Q[k][k] = fsum(Q[k]).neg();
+  }
+  const L = [...Array(n).keys()].map(String);
+  const edges = [];
+  for (let k = 0; k < n; k++) { if (k < c) edges.push([L[k], L[k + 1], lam.toString()]); if (k > 0) edges.push([L[k], L[k - 1], mu.mul(k).toString()]); }
+  const diagram = { layout: 'line', nodes: L, edges };
+  const story = `Teho-osastolla on ${c} petiä. Potilaita saapuu Poisson-prosessina keskimäärin $\\lambda=${fr(lam)}$ päivässä; jos kaikki pedit ovat varattuja, potilas ohjataan muualle. Hoitoaika on eksponenttijakautunut, keskimäärin ${m} päivää, ja kaikki ajat ovat toisistaan riippumattomia. Olkoon $X_t$ varattujen petien määrä.`;
+  const rho = lam.mul(m);
+  if (level === 1) {
+    const k = rng.int(2, c);
+    const val = mu.mul(k);
+    const choices = buildChoices(rng, fopt(val), [
+      fopt(mu, `Käytit yhden potilaan poistumisvauhtia $\\mu=1/${m}$. Kun hoidossa on $k$ potilasta, kuka tahansa heistä voi lähteä, joten vauhdit summautuvat: $k\\mu$.`, 'one-step'),
+      fopt(F(m), 'Käytit keskimääräistä hoitoaikaa. Vauhti on sen käänteisluku.', 'rate-vs-mean'),
+      fopt(lam, 'Saapumisvauhti $\\lambda$ kuuluu siirtymään ylöspäin, ei alaspäin.', 'misread'),
+      fopt(F(m, k), `Laskit odotetun ajan seuraavaan uloskirjaukseen $m/k$, et vauhtia.`, 'rate-vs-mean'),
+    ], 'nonneg');
+    return question({
+      topic: 't10', level,
+      prompt: `${story} Mikä on generaattorimatriisin alkio $Q(${k},${k - 1})$ (yksikkönä 1/päivä)?`,
+      choices,
+      explain: `Tilassa $k$ hoidossa on $k$ potilasta, joiden hoitoajat ovat riippumattomia ja $\\mathrm{Exp}(\\mu)$-jakautuneita, $\\mu=1/${m}$. Ensimmäinen lähtö tapahtuu vauhdilla $k\\mu$ (Lause 9.10), joten $Q(${k},${k - 1})=${k}\\cdot\\tfrac1{${m}}=${fr(val)}$. Ylöspäin $Q(k,k+1)=\\lambda$, kun $k<${c}$.`,
+      ref: 'Lause 9.10, Luku 10.4', diagram, kind: 'nonneg',
+    });
+  }
+  if (level === 2) {
+    const k = rng.int(1, c - 1);
+    const rate = lam.add(mu.mul(k));
+    const choices = buildChoices(rng, fopt(rate.inv()), [
+      fopt(lam.inv(), 'Huomioit vain saapumiset. Tilasta poistutaan myös, kun joku potilas lähtee.', 'one-step'),
+      fopt(mu.mul(k).inv(), 'Huomioit vain lähtevät potilaat. Myös uusi saapuminen vaihtaa tilaa.', 'one-step'),
+      fopt(lam.add(mu).inv(), `Käytit vain yhden potilaan lähtövauhtia; hoidossa on ${k} potilasta.`, 'one-step'),
+      fopt(rate, 'Sekoitit hyppyvauhdin ja odotusajan: viipymäaika on $\\mathrm{Exp}(\\lambda(x))$, odotusarvo $1/\\lambda(x)$.', 'rate-vs-mean'),
+    ], 'nonneg');
+    return question({
+      topic: 't10', level,
+      prompt: `${story} Kun varattuja petejä on ${k}, mikä on odotettu aika (päivinä) seuraavaan muutokseen?`,
+      choices,
+      explain: `Tilan ${k} kokonaishyppyvauhti on $\\lambda(${k})=\\lambda+${k}\\mu=${fr(rate)}$, ja Lauseen 11.1 mukaan viipymäaika on $\\mathrm{Exp}(\\lambda(${k}))$. Odotusarvo on $1/\\lambda(${k})=${fr(rate.inv())}$ päivää.`,
+      ref: 'Lause 11.1', diagram, kind: 'nonneg',
+    });
+  }
+  const pi = stationaryQ(Q);
+  need(maxDen(pi, 400), 'den');
+  const geo = [...Array(n).keys()].map((k) => rho.pow(k));
+  const geoN = geo.map((v) => v.div(fsum(geo)));
+  const rev = [...Array(n).keys()].map((k) => rho.inv().pow(k).div(fact(k)));
+  const revN = rev.map((v) => v.div(fsum(rev)));
+  const piTex = `\\pi(k)\\propto\\frac{\\rho^k}{k!},\\ \\rho=\\lambda/\\mu=${fr(rho)}`;
+  if (level === 3) {
+    const choices = buildChoices(rng, fopt(pi[c]), [
+      fopt(geoN[c], 'Unohdit kertoman: poistumisvauhti tilassa $k$ on $k\\mu$, ei $\\mu$, joten painot ovat $\\rho^k/k!$.', 'one-step'),
+      fopt(F(1, n), 'Oletit tasajakauman.', 'uniform'),
+      fopt(revN[c], 'Painot väärin päin: pareittaisesta tasapainosta $\\pi(k)\\lambda=\\pi(k+1)(k+1)\\mu$.', 'reversed-weights'),
+      fopt(pi[0], 'Laskit todennäköisyyden, että kaikki pedit ovat vapaina.', 'misread'),
+    ], 'prob');
+    return question({
+      topic: 't10', level,
+      prompt: `${story} Mikä on tasapainossa todennäköisyys, että kaikki ${c} petiä ovat varattuja?`,
+      choices,
+      explain: `Ketju on syntymis-kuolemisketju, joten pareittaiset tasapainoyhtälöt $\\pi(k)\\lambda=\\pi(k+1)(k+1)\\mu$ (Lause 10.13) antavat $${piTex}$. Normituksen jälkeen $\\pi=${texVec(pi)}$ ja $\\pi(${c})=${fr(pi[c])}$.`,
+      ref: 'Lause 10.13', diagram, kind: 'prob',
+      oracle: { type: 'statQ', Q: num(Q), x: c },
+    });
+  }
+  if (level === 4) {
+    const val = ONE.sub(pi[c]);
+    const choices = buildChoices(rng, fopt(val), [
+      fopt(pi[c], 'Laskit todennäköisyyden, että osasto on täynnä, eli että potilas ohjataan muualle.', 'complement'),
+      fopt(ONE.sub(pi[0]), 'Laskit todennäköisyyden, että ainakin yksi peti on varattu.', 'misread'),
+      fopt(pi[0], 'Potilas mahtuu, jos ainakin yksi peti on vapaa, ei vain silloin, kun kaikki ovat vapaita.', 'misread'),
+      fopt(ONE.sub(geoN[c]), 'Unohdit kertoman tasapainojakaumasta: painot ovat $\\rho^k/k!$.', 'one-step'),
+    ], 'prob');
+    return question({
+      topic: 't10', level,
+      prompt: `${story} Mikä on tasapainossa todennäköisyys, että saapuva potilas mahtuu osastolle?`,
+      choices,
+      explain: `Tasapainojakauma on $\\pi=${texVec(pi)}$ ($${piTex}$, Lause 10.13). Saapumiset ovat Poisson-prosessi, joka ei riipu ketjun tilasta, joten saapuva potilas näkee tasapainojakauman. Potilas mahtuu, jos $X<${c}$: $1-\\pi(${c})=${fr(val)}$.`,
+      ref: 'Lause 10.13', diagram, kind: 'prob',
+      oracle: { type: 'statQc', Q: num(Q), x: c },
+    });
+  }
+  // level 5: uusia ei oteta, odotusaika kunnes kaksi petiä vapautuu
+  const val = F(m, c).add(F(m, c - 1));
+  const Qd = Q.map((row, i) => row.map((v, j) => (j === i + 1 ? ZERO : v)));
+  for (let i = 0; i < n; i++) Qd[i][i] = fsum(Qd[i].map((v, j) => (j === i ? ZERO : v))).neg();
+  const choices = buildChoices(rng, fopt(val), [
+    fopt(F(2 * m, c), `Oletit, että vauhti on molemmilla askelilla $${c}\\mu$. Toisella askeleella hoidossa on enää ${c - 1} potilasta.`, 'one-step'),
+    fopt(F(2 * m), 'Laskit kahden yksittäisen potilaan hoitoajat yhteen. Lähtöjä kilpailee useampi potilas, joten ensimmäinen lähtö tulee nopeammin.', 'sum-not-min'),
+    fopt(F(m, c), 'Laskit vain ajan ensimmäiseen vapautuvaan petiin.', 'missing-term'),
+    fopt(F(m), 'Käytit yhden potilaan keskimääräistä hoitoaikaa.', 'misread'),
+  ], 'nonneg');
+  return question({
+    topic: 't10', level,
+    prompt: `${story} Eräänä aamuna kaikki pedit ovat varattuja, ja johtaja päättää, ettei uusia potilaita oteta ennen kuin kaksi petiä on vapautunut. Mikä on odotettu odotusaika päivinä?`,
+    choices,
+    explain: `Kun uusia ei oteta, ketju liikkuu vain alaspäin. Tilassa $k$ viipymäaika on $\\mathrm{Exp}(k\\mu)$ (Lauseet 9.10 ja 11.1), joten odotusaika on $\\frac{1}{${c}\\mu}+\\frac{1}{${c - 1}\\mu}=\\frac{${m}}{${c}}+\\frac{${m}}{${c - 1}}=${fr(val)}$ päivää.`,
+    ref: 'Lauseet 9.10 ja 11.1', kind: 'nonneg',
+    oracle: { type: 'passQ', Q: num(Qd), A: [c - 2], x: c },
+  });
+});
+
+// ============================================================
+// Tenttityyppi: haarautumisprosessi binomijakautuneilla jälkeläisillä (tentti 12/2025, tehtävä 3)
+// ============================================================
+const PB = [F(1, 3), F(1, 2), F(2, 3), F(3, 4), F(3, 5), F(4, 5), F(2, 5)];
+const branchingBinom = withRetry((rng, level) => {
+  const nC = level <= 3 ? rng.pick([2, 3]) : 2;
+  const p = level === 5 ? rng.pick([F(2, 3), F(3, 4), F(3, 5), F(4, 5), F(4, 7)]) : rng.pick(PB);
+  const q = ONE.sub(p);
+  const story = `Epidemiaa mallinnetaan haarautumisprosessilla, $X_0=1$. Jokainen tartunnan saanut kohtaa ${nC} altista henkilöä, ja kukin kontakti tartuttaa muista riippumatta todennäköisyydellä $p${level === 5 ? '' : `=${fr(p)}`}$. Tartunnan saaneet ovat tartuttavia seuraavana päivänä, ja aiempi sairastunut paranee.`;
+  const pg = (a, b, k) => (k === 1 ? `${a.tex('tfrac')}+${b.tex('tfrac')}s` : `\\left(${a.tex('tfrac')}+${b.tex('tfrac')}s\\right)^{${k}}`);
+  const m = p.mul(nC);
+  if (level === 1) {
+    const choices = buildChoices(rng, { t: `$\\varphi(s)=${pg(q, p, nC)}$` }, [
+      { t: `$\\varphi(s)=${pg(p, q, nC)}$`, why: '$p$ ja $1-p$ vaihtoivat paikkaa: tartunta (yksi jälkeläinen) vastaa termiä $ps$.', tag: 'reversed' },
+      { t: `$\\varphi(s)=${pg(q, p, 1)}$`, why: `Tämä on yhden kontaktin generoiva funktio. Kontakteja on ${nC}, ja riippumattomien summan generoiva funktio on tulo (Lause 6.8).`, tag: 'forgot-power' },
+      { t: `$\\varphi(s)=e^{${fr(m)}(s-1)}$`, why: 'Tämä on Poisson-jakauman generoiva funktio. Jälkeläisten määrä on binomijakautunut, ei Poisson-jakautunut.', tag: 'misread' },
+      { t: `$\\varphi(s)=${q.pow(nC).tex('tfrac')}+${ONE.sub(q.pow(nC)).tex('tfrac')}s^{${nC}}$`, why: 'Oletit, että joko kukaan tai kaikki tartunnat onnistuvat. Välitapaukset puuttuvat.', tag: 'misread' },
+    ], 'any');
+    return question({
+      topic: 't7', level, calcFirst: true,
+      prompt: `${story} Mikä on alkuperäisen tartuttajan jälkeläisjakauman todennäköisyydet generoiva funktio?`,
+      choices,
+      explain: `Jälkeläisten määrä on $\\mathrm{Bin}(${nC},p)$, eli ${nC} riippumattoman Bernoulli-muuttujan summa. Bernoulli-muuttujan generoiva funktio on $1-p+ps$, ja Lauseen 6.8 mukaan summan generoiva funktio on tulo: $\\varphi(s)=${pg(q, p, nC)}$.`,
+      ref: 'Lause 6.8', kind: 'any',
+    });
+  }
+  if (level === 2) {
+    const choices = buildChoices(rng, fopt(m), [
+      fopt(p, 'Laskit yhden kontaktin tartuntatodennäköisyyden. Kontakteja on useampi.', 'missing-factor'),
+      fopt(F(nC), 'Kaikki kontaktit eivät tartuta: odotusarvo on $np$.', 'missing-factor'),
+      fopt(ONE.sub(q.pow(nC)), 'Laskit todennäköisyyden, että ainakin yksi tartunta tapahtuu, et odotusarvoa.', 'prob-vs-expect'),
+      fopt(m.mul(q), 'Laskit binomijakauman varianssin $np(1-p)$.', 'misread'),
+    ], 'nonneg');
+    return question({
+      topic: 't7', level,
+      prompt: `${story} Mikä on alkuperäisen tartuttajan suoraan tartuttamien henkilöiden odotettu määrä $m$?`,
+      choices,
+      explain: `Lause 6.2: $m=\\varphi'(1)=${nC}p\\,(1-p+p)^{${nC - 1}}=${nC}p=${fr(m)}$.`,
+      ref: 'Lause 6.2', kind: 'nonneg',
+    });
+  }
+  if (level === 3) {
+    const t = rng.int(3, 5);
+    const val = m.pow(t);
+    const choices = buildChoices(rng, fopt(val), [
+      fopt(m.mul(t), 'Oletit lineaarisen kasvun $mt$. Jokaisessa sukupolvessa koko kerrotaan $m$:llä.', 'linear-growth'),
+      fopt(m.pow(t - 1), 'Yksi sukupolvi liian vähän.', 'step-off'),
+      fopt(m.pow(t + 1), 'Yksi sukupolvi liikaa.', 'step-off'),
+      fopt(F(nC).pow(t).mul(p), 'Kerroit kontaktien määrän potenssiin, mutta tartuntatodennäköisyyden vain kerran.', 'misread'),
+    ], 'nonneg');
+    return question({
+      topic: 't7', level,
+      prompt: `${story} Mikä on tartuttavien odotettu määrä päivänä $t=${t}$?`,
+      choices,
+      explain: `Lause 7.4: $E(X_t)=m^t$, kun $X_0=1$. Tässä $m=${nC}p=${fr(m)}$, joten $E(X_{${t}})=(${fr(m)})^{${t}}=${fr(val)}$. ${m.gt(ONE) ? 'Koska $m>1$, $E(X_t)\\to\\infty$.' : m.eq(ONE) ? 'Koska $m=1$, odotusarvo pysyy vakiona, mutta sukupuutto on silti varma (Lause 7.8).' : 'Koska $m<1$, $E(X_t)\\to0$.'}`,
+      ref: 'Lause 7.4', kind: 'nonneg',
+    });
+  }
+  const coefs = [q.mul(q), p.mul(q).mul(2), p.mul(p)];
+  if (level === 4) {
+    const eta = p.le(F(1, 2)) ? ONE : q.mul(q).div(p.mul(p));
+    const choices = buildChoices(rng, fopt(eta), [
+      fopt(q.div(p), 'Unohdit neliön: juuret ovat $1$ ja $(q/p)^2$.', 'forgot-power'),
+      fopt(q.mul(q), '$q^2=p(0)$ on vain todennäköisyys, ettei ensimmäinen tartuttaja tartuta ketään.', 'one-step'),
+      eta.eq(ONE) ? null : fopt(ONE, 'Valitsit kiintopisteen 1. Kun $m>1$, sukupuuton todennäköisyys on pienempi juuri (Lause 7.6).', 'root-one'),
+      fopt(p.mul(p).div(q.mul(q)), 'Suhde väärin päin: juuri on $(q/p)^2$.', 'reversed-ratio'),
+      fopt(ONE.sub(q.mul(q)), 'Laskit todennäköisyyden, että ensimmäinen tartuttaja tartuttaa ainakin yhden.', 'complement'),
+    ], 'prob');
+    return question({
+      topic: 't7', level,
+      prompt: `${story} Millä todennäköisyydellä epidemia sammuu lopulta?`,
+      choices,
+      explain: `Lause 7.6: $\\eta$ on yhtälön $\\varphi(s)=(q+ps)^2=s$ pienin ratkaisu välillä $[0,1]$, $q=1-p$. Yhtälö $p^2s^2+(2pq-1)s+q^2=0$ jakautuu tekijöihin $(s-1)(p^2s-q^2)=0$, joten juuret ovat $1$ ja $(q/p)^2$. ${p.le(F(1, 2)) ? `Nyt $m=2p\\le1$, joten $\\eta=1$ (Lause 7.8).` : `Nyt $m=2p>1$ ja $\\eta=(${fr(q)}/${fr(p)})^2=${fr(eta)}$.`}`,
+      ref: 'Lauseet 7.6 ja 7.8', kind: 'prob',
+      oracle: { type: 'eta', coefs: num(coefs), n: 1 },
+    });
+  }
+  const r = q.mul(q).div(p.mul(p));
+  const sq = q.div(p);
+  const choices = buildChoices(rng, fopt(p), [
+    fopt(ONE.sub(r), 'Laskit $1-\\eta$. Sukupuuton todennäköisyys ratkaistaan kiintopisteyhtälöstä.', 'misread'),
+    fopt(ONE.div(ONE.add(r)), 'Unohdit neliöjuuren: $\\eta=(q/p)^2$, joten $q/p=\\sqrt\\eta$.', 'forgot-power'),
+    fopt(ONE.sub(sq), 'Ratkaisit $p$:n yhtälöstä $1-p=\\sqrt\\eta$. Oikein on $(1-p)/p=\\sqrt\\eta$.', 'misread'),
+    fopt(sq, 'Annoit suhteen $q/p=\\sqrt\\eta$ etkä ratkaissut $p$:tä.', 'misread'),
+  ], 'prob');
+  return question({
+    topic: 't7', level,
+    prompt: `${story} Virus muuntuu, ja tartuntatodennäköisyys $p$ kasvaa. Millä $p$:n arvolla epidemian sammumisen todennäköisyys on $\\eta=${fr(r)}$?`,
+    choices,
+    explain: `Yhtälön $(q+ps)^2=s$ juuret ovat $1$ ja $(q/p)^2$ (Lause 7.6). Ehto $(q/p)^2=${fr(r)}$ antaa $q/p=${fr(sq)}$, eli $(1-p)/p=${fr(sq)}$, joten $p=\\frac{1}{1+${fr(sq)}}=${fr(p)}$.`,
+    ref: 'Lause 7.6', kind: 'prob',
+  });
+});
+
+// ============================================================
+// Tenttityyppi: puoliintumisaika ja hajoamiset (tentti 12/2024, tehtävä 4)
+// ============================================================
+const halfLife = withRetry((rng, level) => {
+  const T = rng.pick([2, 4, 5, 8, 10]);
+  const d4 = (v, why, tag) => ({ v, k: 'D' + dec(v, 4), t: `$${dec(v, 4)}$`, why, tag });
+  if (level === 1) {
+    const val = Math.LN2 / T;
+    const choices = buildChoices(rng, d4(val), [
+      d4(1 / T, 'Unohdit tekijän $\\ln 2$: puoliintumisaika ei ole odotettu elinaika.', 'missing-factor'),
+      d4(1 / (2 * T), 'Jaoit kahdella. Ehto $P(\\tau\\le T)=\\tfrac12$ ratkaistaan eksponenttijakauman kertymäfunktiosta.', 'misread'),
+      d4(T / Math.LN2, 'Laskit odotetun elinajan $T/\\ln2$, et vauhtia: $\\lambda=\\ln2/T$.', 'rate-vs-mean'),
+      d4(Math.LN2 / (2 * T), 'Käytit aikaa $2T$; puoliintumisajan määritelmässä on $T$.', 'misread'),
+    ], 'nonneg');
+    return question({
+      topic: 't8', level,
+      prompt: `Atomin elinaika on $\\tau\\sim\\mathrm{Exp}(\\lambda)$. Sen puoliintumisaika (half-life) on $T=${T}$ vuotta, eli $P(\\tau\\le T)=\\tfrac12$. Mikä on hajoamisvauhti $\\lambda$ (1/vuosi)?`,
+      choices,
+      explain: `$P(\\tau\\le T)=1-e^{-\\lambda T}=\\tfrac12$, joten $e^{-\\lambda T}=\\tfrac12$ ja $\\lambda=\\ln2/T=\\ln2/${T}\\approx${dec(val, 4)}$.`,
+      ref: 'Lause 8.4 (eksponenttijakauma)', kind: 'nonneg',
+    });
+  }
+  if (level === 2) {
+    const k = rng.int(2, 4);
+    const val = ONE.sub(F(1, 2 ** k));
+    const choices = buildChoices(rng, fopt(val), [
+      fopt(F(1, 2 ** k), 'Laskit todennäköisyyden, että atomi on yhä hajoamatta.', 'complement'),
+      fopt(F(1, 2), 'Puoliintumisaika kertoo hajoamisen todennäköisyyden vain hetkellä $T$.', 'misread'),
+      fopt(F(k, k + 1), 'Arvio ei seuraa eksponenttijakaumasta: jokainen puoliintumisaika puolittaa jäljellä olevan osuuden.', 'misread'),
+      fopt(ONE.sub(F(1, 2 * k)), 'Jaoit ajalla etkä korottanut potenssiin: jäljelle jäävä osuus on $(1/2)^k$, ei $1/(2k)$.', 'linear-growth'),
+    ], 'prob');
+    return question({
+      topic: 't8', level,
+      prompt: `Atomin puoliintumisaika on $T=${T}$ vuotta ja elinaika eksponenttijakautunut. Millä todennäköisyydellä atomi hajoaa ${k * T} vuoden kuluessa?`,
+      choices,
+      explain: `$P(\\tau\\le ${k}T)=1-e^{-\\lambda ${k}T}=1-(e^{-\\lambda T})^{${k}}=1-(\\tfrac12)^{${k}}=${fr(val)}$.`,
+      ref: 'Lauseet 8.4 ja 8.7', kind: 'prob',
+    });
+  }
+  if (level === 3) {
+    const val = T / Math.LN2;
+    const choices = buildChoices(rng, { ...d4(val), t: `$${dec(val, 2)}$`, k: 'D' + dec(val, 2) }, [
+      { v: T, k: 'D' + dec(T, 2), t: `$${dec(T, 2)}$`, why: 'Puoliintumisaika on elinajan mediaani, ei odotusarvo.', tag: 'misread' },
+      { v: 2 * T, k: 'D' + dec(2 * T, 2), t: `$${dec(2 * T, 2)}$`, why: 'Odotusarvo on $1/\\lambda=T/\\ln2$, ei $2T$.', tag: 'misread' },
+      { v: T * Math.LN2, k: 'D' + dec(T * Math.LN2, 2), t: `$${dec(T * Math.LN2, 2)}$`, why: 'Kerroit $\\ln 2$:lla, kun pitäisi jakaa.', tag: 'rate-vs-mean' },
+      { v: T / 2, k: 'D' + dec(T / 2, 2), t: `$${dec(T / 2, 2)}$`, why: 'Odotusarvo on suurempi kuin mediaani, koska jakauma on oikealle vino.', tag: 'misread' },
+    ], 'nonneg');
+    return question({
+      topic: 't8', level,
+      prompt: `Atomin puoliintumisaika on $T=${T}$ vuotta ja elinaika eksponenttijakautunut. Mikä on odotettu elinaika vuosina?`,
+      choices,
+      explain: `$\\lambda=\\ln2/T$, ja eksponenttijakauman odotusarvo on $1/\\lambda=T/\\ln2\\approx${dec(val, 2)}$.`,
+      ref: 'Luku 8.2 (eksponenttijakauma)', kind: 'nonneg',
+    });
+  }
+  const a = rng.int(20, 90), b = rng.int(2, 15), f = rng.pick([4, 5, 10, 20, 40]);
+  if (level === 4) {
+    const val = F((a + b) * 60, f);
+    const choices = buildChoices(rng, fopt(val), [
+      fopt(F((a + b) * 60), 'Unohdit harvennuksen: vain osa $1/f$ hajoamisista havaitaan.', 'forgot-thinning'),
+      fopt(F(a + b, f), 'Laskit minuutin etkä tunnin odotusarvon.', 'wrong-lambda-t'),
+      fopt(F(a * 60, f), 'Huomioit vain isotoopin A. Superpositiossa intensiteetit lasketaan yhteen.', 'missing-term'),
+      fopt(F((a + b) * 60 * f), 'Kerroit $f$:llä, kun pitäisi jakaa.', 'misread'),
+    ], 'nonneg');
+    return question({
+      topic: 't8', level,
+      prompt: `Näytteessä on kahta isotooppia. Isotoopin A hajoamiset muodostavat Poisson-prosessin intensiteetillä $${a}$/min ja isotoopin B intensiteetillä $${b}$/min, toisistaan riippumatta. Laite havaitsee kunkin hajoamisen muista riippumatta todennäköisyydellä $1/${f}$. Mikä on havaittujen hajoamisten odotettu määrä tunnissa?`,
+      choices,
+      explain: `Superpositio (Lause 9.2): hajoamiset ovat Poisson-prosessi intensiteetillä $${a}+${b}=${a + b}$/min. Harvennus (Lause 9.7): havaitut ovat Poisson-prosessi intensiteetillä $${a + b}/${f}$/min. Tunnissa odotusarvo on $60\\cdot${a + b}/${f}=${fr(val)}$.`,
+      ref: 'Lauseet 9.2 ja 9.7', kind: 'nonneg',
+    });
+  }
+  const K = rng.pick([1000, 2000, 5000, 10000]);
+  const D = rng.int(2, 9);
+  const val = F(D * f * K);
+  const choices = buildChoices(rng, fopt(val), [
+    fopt(F(D * K), 'Unohdit harvennuksen: havaitaan vain joka $f$:s hajoaminen, joten todellisia hajoamisia on $f$-kertaisesti.', 'forgot-thinning'),
+    fopt(F(D * f), 'Unohdit jakaa yhden atomin hajoamisvauhdilla.', 'missing-factor'),
+    fopt(F(D * K, f), 'Jaoit $f$:llä, kun pitäisi kertoa.', 'misread'),
+  ], 'nonneg');
+  return question({
+    topic: 't8', level,
+    prompt: `Jokaisen atomin elinaika on $\\mathrm{Exp}(\\lambda)$, $\\lambda=1/${K}$ minuutissa, ja atomeja on niin paljon, että niiden määrää voi pitää vakiona $n$. Laite havaitsee kunkin hajoamisen todennäköisyydellä $1/${f}$, ja se havaitsee keskimäärin ${D} hajoamista minuutissa. Arvioi atomien määrä $n$.`,
+    choices,
+    explain: `Hajoamiset muodostavat Poisson-prosessin intensiteetillä $n\\lambda$ (superpositio, Lause 9.2), ja havaitut intensiteetillä $n\\lambda/${f}$ (harvennus, Lause 9.7). Yhtälöstä $n\\lambda/${f}=${D}$ saadaan $n=${D}\\cdot${f}\\cdot${K}=${fr(val)}$.`,
+    ref: 'Lauseet 9.2 ja 9.7', kind: 'nonneg',
+  });
+});
+
+// ============================================================
 // Rekisteri
 // ============================================================
 export const generators = [
@@ -1388,11 +1896,19 @@ export const generators = [
   { id: 'poisson-variants', topic: 't9', title: 'Poisson-muunnelmat', generate: poissonVariants },
   { id: 'ctmc', topic: 't10', title: 'Jatkuva-aikaiset ketjut', generate: ctmc },
   { id: 'mcmc', topic: 't11', title: 'MCMC', generate: mcmc },
+  { id: 'matrix-classify', topic: 't2', title: 'Matriisien tunnistus', generate: matrixClassify },
+  { id: 'mc-closed', topic: 't2', title: 'Tasapainojen määrä ja raja', generate: mcClosed },
+  { id: 'icu-queue', topic: 't10', title: 'Teho-osaston jonomalli', generate: icuQueue },
+  { id: 'branching-binom', topic: 't7', title: 'Epidemia haarautumisprosessina', generate: branchingBinom },
+  { id: 'half-life', topic: 't8', title: 'Puoliintumisaika ja hajoamiset', generate: halfLife },
 ];
 
 // Virhetyyppien selitteet tilastoihin
 export const errorLabels = {
   'transpose': 'Transpoosi: rivit ja sarakkeet sekaisin',
+  'multi-closed': 'Useat absorboivat komponentit unohtuivat',
+  'sign': 'Etumerkkivirhe',
+  'missing-term': 'Termi unohtui',
   'step-off': 'Askelia tai termejä yksi liikaa tai liian vähän',
   'elementwise-power': 'Alkion potenssi matriisipotenssin sijaan',
   'one-path': 'Vain yksi polku',

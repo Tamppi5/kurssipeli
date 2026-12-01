@@ -26,6 +26,7 @@ function checkLatex(text, where) {
   for (const seg of splitMath(text)) {
     if (seg.type === 'text') continue;
     if (katexCache.has(seg.value)) { if (katexCache.get(seg.value)) fail(`${where}: ${katexCache.get(seg.value)}`); continue; }
+    if (katexCache.size > 20000) katexCache.clear(); // rajaton välimuisti hidastaa ajoa
     try { katex.renderToString(seg.value, { ...KATEX_OPTIONS, displayMode: seg.type === 'display' }); katexCache.set(seg.value, null); }
     catch (e) { katexCache.set(seg.value, e.message); fail(`${where}: KaTeX: ${e.message} :: ${seg.value.slice(0, 80)}`); }
   }
@@ -84,6 +85,24 @@ const oracles = {
   eta: (o) => { let s = 0; for (let i = 0; i < 400000; i++) s = phi(o.coefs, s); return s ** o.n; },
   ext2: (o) => phi(o.coefs, phi(o.coefs, 0)),
   statQ: (o) => { const lam = Math.max(...o.Q.map((r, i) => -r[i])) + 1; const P = o.Q.map((r, i) => r.map((q, j) => (i === j ? 1 : 0) + q / lam)); return statIter(P)[o.x]; },
+  statQc: (o) => 1 - oracles.statQ(o),
+  // jatkuva-aikaisen ketjun odotettu kulkuaika: k(x) = 1/λ(x) + Σ_y Q(x,y)/λ(x) k(y), iteroiden
+  passQ: (o) => {
+    const n = o.Q.length;
+    let k = Array(n).fill(0);
+    for (let it = 0; it < 100000; it++) {
+      const nk = k.map((_, x) => {
+        if (o.A.includes(x)) return 0;
+        const l = -o.Q[x][x];
+        if (l === 0) return Infinity; // tilasta ei poistuta: joukkoa A ei saavuteta
+        return 1 / l + o.Q[x].reduce((s, q, y) => s + (y === x || q === 0 ? 0 : (q / l) * k[y]), 0);
+      });
+      const d = Math.max(0, ...nk.map((v, i) => (Number.isFinite(v) ? Math.abs(v - k[i]) : 0)));
+      k = nk;
+      if (d < 1e-13) break;
+    }
+    return k[o.x];
+  },
   // ARMA: ACF ψ-painoista numeerisesti (riippumaton suljetusta kaavasta)
   rho: (o) => armaAcf(o.phi, o.theta, o.h)[o.h],
   gamma: (o) => { const psi = armaPsi(o.phi, o.theta); let s = 0; for (let j = 0; j + o.h < psi.length; j++) s += psi[j] * psi[j + o.h]; return o.s2 * s; },
@@ -131,6 +150,7 @@ for (const f of files) {
   for (const g of mod.generators) {
     let n = 0, o = 0;
     const before = failures;
+    const tg = Date.now();
     for (let level = 1; level <= 5; level++) {
       for (let i = 0; i < N; i++) {
         const rng = makeRng(hashString(`${g.id}|${level}|${i}`));
@@ -145,7 +165,7 @@ for (const f of files) {
       if (a.prompt !== b.prompt || a.choices.map((c) => c.t).join() !== b.choices.map((c) => c.t).join()) fail(`${g.id} L${level}: ei toistettava`);
     }
     total += n; withOracle += o;
-    console.log(`  ${failures === before ? '✓' : '✗'} ${g.id.padEnd(18)} ${n} kysymystä${o ? `, ${o} riippumattomasti tarkistettu` : ''}`);
+    console.log(`  ${failures === before ? '✓' : '✗'} ${g.id.padEnd(18)} ${n} kysymystä${o ? `, ${o} riippumattomasti tarkistettu` : ''} (${((Date.now() - tg) / 1000).toFixed(1)} s)`);
   }
 }
 
@@ -194,6 +214,28 @@ eq('jakso 2-syklistä', period([[false, true], [true, false]], 0), 2);
 eq('TV-etäisyys', 0.5 * (0.5 + 0 + 0.5), 0.5);
 // Paluuaika: 2 tilaa, π=(3/7,4/7) -> E(T_1^+)=7/3
 eq('paluuaika oraakkeli', oracles.ret({ P: [[2 / 3, 1 / 3], [1 / 4, 3 / 4]], x: 0 }), 7 / 3, 1e-9);
+// Tentti 12/2025 T2: teho-osasto, 3 petiä, λ=0,5/pv, hoitoaika 3 pv: ρ=1,5, π ∝ (1, 1,5, 1,125, 0,5625)
+{
+  const lam = 0.5, mu = 1 / 3;
+  const Q = [[-lam, lam, 0, 0], [mu, -(lam + mu), lam, 0], [0, 2 * mu, -(lam + 2 * mu), lam], [0, 0, 3 * mu, -3 * mu]];
+  eq('Tentti 12/2025 T2b: 1-π(3)', oracles.statQc({ Q, x: 3 }), 1 - 0.5625 / 4.1875, 1e-9);
+  const Qd = [[0, 0, 0, 0], [mu, -mu, 0, 0], [0, 2 * mu, -2 * mu, 0], [0, 0, 3 * mu, -3 * mu]];
+  eq('Tentti 12/2025 T2c: odotus 3→1 = 1+1,5 pv', oracles.passQ({ Q: Qd, A: [1], x: 3 }), 2.5, 1e-9);
+}
+// Tentti 12/2025 T3: Bin(2,1/3) -> m=2/3, η=1; η=1/4 kun p=2/3
+eq('Tentti 12/2025 T3d: η=1 kun p=1/3', oracles.eta({ coefs: [4 / 9, 4 / 9, 1 / 9], n: 1 }), 1, 2e-3);
+eq('Tentti 12/2025 T3e: η=1/4 kun p=2/3', oracles.eta({ coefs: [1 / 9, 4 / 9, 4 / 9], n: 1 }), 0.25, 1e-6);
+// Tentti 2/2025 T4: keräilykortit, odotettu pakettimäärä 25/3
+{
+  const P = [0, 1, 2, 3, 4].map((k) => [0, 1, 2, 3, 4].map((j) => (k === 4 ? (j === 4 ? 1 : 0) : j === k ? k / 4 : j === k + 1 ? (4 - k) / 4 : 0)));
+  eq('Tentti 2/2025 T4c: 25/3', oracles.pass({ P, A: [4], x: 0 }), 25 / 3, 1e-9);
+  eq('Tentti 2/2025 T4b: E(T2)=7/3', oracles.pass({ P, A: [2, 3, 4], x: 0 }), 7 / 3, 1e-9);
+}
+// Tentti 12/2024 T2: tappipeli, π=(1,3,3,1)/8, k(0)=10
+{
+  const P = [[0, 1, 0, 0], [1 / 3, 0, 2 / 3, 0], [0, 2 / 3, 0, 1 / 3], [0, 0, 1, 0]];
+  eq('Tentti 12/2024 T2c: k(0)=10', oracles.pass({ P, A: [3], x: 0 }), 10, 1e-9);
+}
 // S&S Esimerkki 3.4: θ=0,5 -> ρ(1)=0,4
 eq('S&S Esim. 3.4 MA(1) ρ(1)', armaAcf([], [0.5], 1)[1], 0.4, 1e-9);
 // S&S Esimerkki 3.5: θ=1/5, σ²=25 -> γ(0)=26, γ(1)=5
