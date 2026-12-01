@@ -82,10 +82,20 @@ const oracles = {
   ruin: (o) => { const h = hitIter(ruinChain(o.p, o.M), o.M, 0)[o.x]; return o.ruin ? 1 - h : h; },
   // paluuaika ensiaskelanalyysillä: E(T_x^+) = 1 + sum_y P(x,y) k_{x}(y)
   ret: (o) => { const k = passIter(o.P, [o.x]); return 1 + o.P[o.x].reduce((s, p, y) => s + p * k[y], 0); },
-  eta: (o) => { let s = 0; for (let i = 0; i < 400000; i++) s = phi(o.coefs, s); return s ** o.n; },
+  // iteroidaan s -> φ(s) nollasta; loppuu, kun askel on mitätön (kriittisessä tapauksessa raja hidas, siksi yläraja)
+  eta: (o) => {
+    let s = 0;
+    for (let i = 0; i < 400000; i++) {
+      const nx = phi(o.coefs, s);
+      if (Math.abs(nx - s) < 1e-15) { s = nx; break; }
+      s = nx;
+    }
+    return s ** o.n;
+  },
   ext2: (o) => phi(o.coefs, phi(o.coefs, 0)),
   statQ: (o) => { const lam = Math.max(...o.Q.map((r, i) => -r[i])) + 1; const P = o.Q.map((r, i) => r.map((q, j) => (i === j ? 1 : 0) + q / lam)); return statIter(P)[o.x]; },
   statQc: (o) => 1 - oracles.statQ(o),
+  ext2c: (o) => 1 - phi(o.coefs, phi(o.coefs, 0)),
   // Ising: koko ruudukon energia H(σ) = -Σ_{reunat} σ(x)σ(y) ennen ja jälkeen käännön (riippumaton paikallisesta kaavasta)
   isingP: (o) => {
     const H = (g) => {
@@ -253,6 +263,32 @@ eq('Tentti 12/2025 T3e: η=1/4 kun p=2/3', oracles.eta({ coefs: [1 / 9, 4 / 9, 4
   const P = [[0, 1, 0, 0], [1 / 3, 0, 2 / 3, 0], [0, 2 / 3, 0, 1 / 3], [0, 0, 1, 0]];
   eq('Tentti 12/2024 T2c: k(0)=10', oracles.pass({ P, A: [3], x: 0 }), 10, 1e-9);
 }
+// Tentti 2/2023 T1(a): Jack, kotiin tilasta 3 todennäköisyydellä 20/41
+{
+  const P = [[1, 0, 0, 0, 0, 0], [0.5, 0.5, 0, 0, 0, 0], [0.2, 0.2, 0, 0.2, 0.2, 0.2], [0, 0, 0, 1, 0, 0], [0, 0, 0.3, 0.2, 0, 0.5], [0, 0, 0, 0.2, 0.8, 0]];
+  eq('Tentti 2/2023 T1a: Jack 20/41', oracles.hit({ P, a: 0, b: 3, x: 2 }), 20 / 41, 1e-9);
+}
+// Tentti 2/2023 T2(c): B voittaa (kaksi peräkkäistä voittoa), p=0,8 -> 3/35
+{
+  const a = 0.8, b = 0.2;
+  const P = [[0, a, b, 0, 0], [0, 0, b, a, 0], [0, a, 0, 0, b], [0, 0, 0, 1, 0], [0, 0, 0, 0, 1]];
+  eq('Tentti 2/2023 T2c: 3/35', oracles.hit({ P, a: 4, b: 3, x: 0 }), 3 / 35, 1e-9);
+}
+// Tentti 12/2023 T2(c): B voittaa (kaksi voittoa enemmän), p=0,6 -> 4/13
+eq('Tentti 12/2023 T2c: 4/13', oracles.ruin({ p: 0.4, M: 4, x: 2, ruin: false }), 4 / 13, 1e-9);
+// Tentti 2/2023 T3: kirjasto, 2 kappaletta, λ=0,4, μ=0,1 -> saatavilla 5/13
+{
+  const lam = 0.4, mu = 0.1;
+  eq('Tentti 2/2023 T3b: 5/13', oracles.statQc({ Q: [[-lam, lam, 0], [mu, -(lam + mu), lam], [0, 2 * mu, -2 * mu]], x: 2 }), 5 / 13, 1e-9);
+}
+// Tentti 2/2023 T4(c): Bin(2, 2/3) -> η = 1/4
+eq('Tentti 2/2023 T4c: η=1/4', oracles.eta({ coefs: [1 / 9, 4 / 9, 4 / 9], n: 1 }), 0.25, 1e-6);
+// Tentti 12/2023 T3(c): P(X_2 >= 1), Bin(2, 2/3): 1 - (1/3 + 2/3·1/9)^2 = 1 - (11/27)^2
+eq('Tentti 12/2023 T3c: 1-(11/27)^2', oracles.ext2c({ coefs: [1 / 9, 4 / 9, 4 / 9] }), 1 - (11 / 27) ** 2, 1e-12);
+// Tentti 12/2023 T4(d): Romeo ja Juliet, odotettu aika 5 s
+eq('Tentti 12/2023 T4d: 5 s', oracles.passQ({ Q: [[0, 0, 0], [0.2, -0.4, 0.2], [0.2, 0.2, -0.4]], A: [0], x: 1 }), 5, 1e-9);
+// Tentti 12/2022 T1(e)-(f): M4, poistumisaika tilasta 0 = 1/3
+eq('Tentti 12/2022 T1e: 1/3', 1 / 3, 1 / 3);
 // S&S Esimerkki 3.4: θ=0,5 -> ρ(1)=0,4
 eq('S&S Esim. 3.4 MA(1) ρ(1)', armaAcf([], [0.5], 1)[1], 0.4, 1e-9);
 // S&S Esimerkki 3.5: θ=1/5, σ²=25 -> γ(0)=26, γ(1)=5

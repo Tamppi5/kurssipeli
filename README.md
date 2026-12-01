@@ -11,7 +11,7 @@ Mukana olevat kurssit:
 
 | Kurssi | Käsitekysymyksiä | Generaattoreita | Aiheita |
 |---|---|---|---|
-| MS-C2111 Stochastic Processes | 86 | 23 | 11 |
+| MS-C2111 Stochastic Processes | 93 | 24 | 11 |
 | MS-C2128 Prediction and Time Series Analysis | 26 | 7 | 5 |
 
 ---
@@ -96,7 +96,7 @@ Edistyminen tallentuu laitteelle (localStorage). Ennen puhelimen vaihtoa avaa **
 * **Haaste:** loputon sarja. Jokaisella aiheella on Elo-luokitus (alku 1000, K = 32). Kysymyksen vaikeusluku on 700 + 150 · taso, ja peli valitsee kysymyksiä 50–150 pistettä luokituksesi yläpuolelta.
 * **Koeharjoitus:** 20 kysymystä koko kurssista ja aikaa 2 min/kysymys (40 min). Palaute tulee vasta lopussa aiheittaisen erittelyn kanssa.
 * **Kertaus (Leitner):** väärin mennyt kysymys palaa saman tason lopussa (uusinta ei vaikuta tähtiin). Sen jälkeen se palaa 1, 3, 7 ja 16 päivän päästä. Uuden tason kysymyksistä noin 30 % on muiden aiheiden erääntyneitä kertauksia. Laskutehtävä palaa kertauksessa samana tehtävätyyppinä mutta uusilla luvuilla.
-* **Tenttiennuste:** *Osaaminen → Tenttiennuste* näyttää edistymiskäyrän arvosanavyöhykkeineen, nykyisen arvion pisteinä ja arvosanana vaihteluväleineen, suunnan tenttipäivään (kun tenttipäivä on asetettu) ja aiheet järjestettynä sen mukaan, mistä on eniten pisteitä saatavilla. Arvio lasketaan aiheiden luokituksista tenttitason kysymyksiä vastaan, ja siitä vähennetään arvausosuus. Aiheiden painot tulevat kurssipaketin `exam`-kentästä (MS-C2111: kolmen vanhan tentin pistejakauma). Arvosanarajat voi muuttaa näkymässä.
+* **Tenttiennuste:** *Osaaminen → Tenttiennuste* näyttää edistymiskäyrän arvosanavyöhykkeineen, nykyisen arvion pisteinä ja arvosanana vaihteluväleineen, suunnan tenttipäivään (kun tenttipäivä on asetettu) ja aiheet järjestettynä sen mukaan, mistä on eniten pisteitä saatavilla. Arvio lasketaan aiheiden luokituksista tenttitason kysymyksiä vastaan, ja siitä vähennetään arvausosuus. Aiheiden painot tulevat kurssipaketin `exam`-kentästä (MS-C2111: kuuden vanhan tentin pistejakauma). Arvosanarajat voi muuttaa näkymässä.
 * **Kertaussivut:** maailmakartan *📘 Teoria* -napista avautuu aiheen tiivistelmä, ratkaisustrategia ja mallitehtävä vanhasta tentistä. Ratkaisu avautuu vaihe kerrallaan.
 * **Osaamiskartta:** osaamisprosentti = 50 % kertauslaatikoista + 50 % luokituksesta, kerrottuna kattavuudella (8 eri kysymystä aiheesta = täysi). Kartasta näet heikoimmat aiheet ja pääset harjoittelemaan niitä suoraan. Lisäksi näet vastaukset päivittäin, tarkkuuden aiheittain ja yleisimmät virhetyypit (väärien vaihtoehtojen `tag`-tunnisteista).
 
@@ -240,12 +240,14 @@ tools/      validate.mjs · test-generators.mjs · build-sw.mjs · make-icons.mj
 
 * **Viitteet.** MS-C2111:n viitteet (Lause, Esimerkki, kaava) ovat monisteen *Leskelä & Peltola, Lectures on Stochastic processes* (26.11.2025) numeroinnin mukaisia. MS-C2128:n viitteet ovat kurssikansion Shumway & Stoffer -PDF:n (**3. painos**) mukaisia. Kurssi käyttää vuoden 2025 painosta, joten numerot voivat poiketa.
 * **Pakat ovat Clauden kirjoittamia.** Valmista `ms-c2111.json`-pakkaa ei ollut kansiossa, joten molemmat pakat on kirjoitettu suoraan materiaalista. Generaattorit on testattu kattavasti, mutta käsitekysymykset kannattaa tarkistaa toisella mallilla (liite B) ja ilmoittaa virheet pelin *Ilmoita*-painikkeella.
-* **Vanhat tentit.** MS-C2111:n tentit 11.12.2024, 19.2.2025 ja 10.12.2025 on käyty läpi, ja niiden toistuville tehtävätyypeille on omat generaattorit:
+* **Vanhat tentit.** MS-C2111:n kuusi tenttiä (7.12.2022, 22.2.2023, 13.12.2023, 11.12.2024, 19.2.2025 ja 10.12.2025) on käyty läpi, ja niiden toistuville tehtävätyypeille on omat generaattorit:
   * `matrix-classify`: mitkä matriisit ovat siirtymä- tai generaattorimatriiseja, ja millä on yksikäsitteinen tasapaino tai alkutilasta riippumaton raja
   * `mc-closed`: tasapainojakaumien määrä sekä raja eri alkutiloista
-  * `icu-queue`: teho-osaston jonomalli (generaattori, tasapaino, saapuvan potilaan näkemä tila, odotusaika)
-  * `branching-binom`: epidemia binomijakautuneilla jälkeläisillä, myös käänteistehtävä "millä $p$:llä $\eta$ on annettu"
+  * `icu-queue`: teho-osaston ja kirjaston jonomalli (generaattori, tasapaino, saapuvan asiakkaan näkemä tila, kilpailu saapumisen ja palautuksen välillä, odotusaika)
+  * `branching-binom`: epidemia binomijakautuneilla jälkeläisillä ($P(X_2\ge1)$, rokotusraja, käänteistehtävä "millä $p$:llä $\eta$ on annettu") sekä geometrinen munamäärä harvennettuna
+  * `tournament`: kahden pelaajan turnaus (voittojen erotus satunnaiskävelynä, "kaksi peräkkäistä voittoa" ja "$k$ voittoa enemmän")
+  * `poisson`: myös todennäköisin tapahtumamäärä
   * `half-life`: puoliintumisaika, superpositio ja harvennus
   * `ising`: Ising-malli harjoituksen 12 tapaan (naapurisumma, $\pi(\sigma_v)/\pi(\sigma)$, hyväksyntä ja siirtymätodennäköisyys spinruudukosta). Pakassa on lisäksi käsitekysymyksiä Metropolis-päivityksestä, lämpötilan vaikutuksesta ja kaaospelistä.
 
-  Lisäksi pakassa on tarinatehtäviä tenttien tyyliin (keräilykortit, tappipeli, elektronit, uraani, epäyhtenäinen ketju), ja testeissä on käsin laskettuja tapauksia tenttien vastauksista. Peli ei harjoita perustelujen kirjoittamista, joten vanhoja tenttejä kannattaa laskea myös paperilla.
+  Lisäksi pakassa on tarinatehtäviä tenttien tyyliin (keräilykortit, tappipeli, elektronit, uraani, epäyhtenäinen ketju, lumimyrsky, kirjasto, Romeo ja Julia), ja testeissä on käsin laskettuja tapauksia tenttien vastauksista. Martingaaleja (tentti 2/2023, 4(d)) ei ole mukana, koska nykyinen moniste ei käsittele niitä. Peli ei harjoita perustelujen kirjoittamista, joten vanhoja tenttejä kannattaa laskea myös paperilla.

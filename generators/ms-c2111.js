@@ -949,6 +949,29 @@ const poisson = withRetry((rng, level) => {
       ref: 'Lause 8.7', calcFirst: true, kind: 'prob',
     });
   }
+  if (level === 3 && rng.chance(0.3)) {
+    // tentti 12/2022 2(c): todennäköisin tapahtumamäärä
+    const t = rng.int(2, 8);
+    const muF = lam.mul(t);
+    const mu = muF.toNumber();
+    need(mu >= 1.5 && mu <= 6, 'mu');
+    const fl = Math.floor(mu);
+    const correct = muF.isInt() ? `$${fl - 1}$ ja $${fl}$ (yhtä todennäköisiä)` : `$${fl}$`;
+    const wr = [
+      { t: `$${Math.ceil(mu) + (muF.isInt() ? 1 : 0)}$`, why: 'Tämä on liian suuri: todennäköisyydet kasvavat vain niin kauan kuin $k\\le\\lambda t$.', tag: 'off-by-one' },
+      muF.isInt() ? { t: `vain $${fl}$`, why: `Kun $\\lambda t=${fl}$ on kokonaisluku, $P(N=${fl})=P(N=${fl - 1})$, koska suhde $\\lambda t/k$ on tasan 1, kun $k=${fl}$.`, tag: 'misread' } : { t: `$${fl}$ ja $${fl + 1}$`, why: 'Kaksi yhtä todennäköistä arvoa on vain, kun $\\lambda t$ on kokonaisluku.', tag: 'misread' },
+      { t: '$0$', why: 'Nolla on todennäköisin vain, kun $\\lambda t<1$.', tag: 'misread' },
+      { t: `$${fl + 2}$`, why: 'Odotusarvo on $\\lambda t$, ja moodi on enintään odotusarvo.', tag: 'misread' },
+    ];
+    const choices = buildChoices(rng, { t: correct }, wr, 'any');
+    return question({
+      topic: 't8', level,
+      prompt: `Tähdenlentoja havaitaan Poisson-prosessina intensiteetillä $\\lambda=${lamTex}$ minuutissa. Mikä on todennäköisin havaintojen määrä ${t} minuutin aikana?`,
+      choices,
+      explain: `$N(${t})\\sim\\mathrm{Poi}(\\mu)$, $\\mu=\\lambda t=${fr(muF)}$. Peräkkäisten todennäköisyyksien suhde on $\\frac{P(N=k)}{P(N=k-1)}=\\frac{\\mu}{k}$, joten todennäköisyydet kasvavat, kun $k<\\mu$, ja pienenevät, kun $k>\\mu$. ${muF.isInt() ? `Kun $k=\\mu=${fl}$, suhde on tasan 1, joten $${fl - 1}$ ja $${fl}$ ovat yhtä todennäköisiä.` : `Siis todennäköisin arvo on $\\lfloor\\mu\\rfloor=${fl}$.`}`,
+      ref: 'Luku 8.2; tentti 7.12.2022, tehtävä 2', kind: 'any',
+    });
+  }
   if (level === 3) {
     const t = rng.int(1, 4);
     const mu = lamN * t;
@@ -1615,6 +1638,23 @@ const icuQueue = withRetry((rng, level) => {
       ref: 'Lause 9.10, Luku 10.4', diagram, kind: 'nonneg',
     });
   }
+  if (level === 2 && rng.chance(0.5)) {
+    // tentti 2/2023 3(c): kirjasto, kaikki kappaleet lainassa – tuleeko uusi lainaaja ennen palautusta?
+    const val = lam.div(lam.add(mu.mul(c)));
+    const choices = buildChoices(rng, fopt(val), [
+      fopt(lam.div(lam.add(mu)), `Huomioit vain yhden palautuksen. Lainassa on ${c} kappaletta, ja kukin voidaan palauttaa, joten palautusvauhti on $${c}\\mu$.`, 'one-step'),
+      fopt(ONE.sub(val), 'Laskit todennäköisyyden, että jokin kappale palautetaan ensin.', 'complement'),
+      fopt(F(1, 2), 'Oletit tapahtumat yhtä todennäköisiksi. Voittaja valitaan vauhtien suhteessa.', 'uniform'),
+      fopt(lam.mul(m).lt(ONE) ? lam.mul(m) : lam.div(lam.add(F(c))), 'Sekoitit vauhdit ja keskimääräiset ajat: palautusvauhti on $1/\\text{laina-aika}$ kappaletta kohden.', 'rate-vs-mean'),
+    ], 'prob');
+    return question({
+      topic: 't10', level,
+      prompt: `Kirjastossa on ${c} kappaletta suosittua kirjaa. Lainaajia saapuu Poisson-prosessina keskimäärin $\\lambda=${fr(lam)}$ päivässä, ja laina-aika on eksponenttijakautunut, keskimäärin ${m} päivää. Kaikki ${c} kappaletta ovat nyt lainassa. Millä todennäköisyydellä uusi lainaaja saapuu ennen kuin yksikään kappale palautetaan?`,
+      choices,
+      explain: `Seuraava saapuminen tulee ajassa $\\mathrm{Exp}(\\lambda)$ ja ensimmäinen palautus ajassa $\\mathrm{Exp}(${c}\\mu)$, $\\mu=1/${m}$. Muistittoman kilpailun (Lause 9.10) mukaan saapuminen voittaa todennäköisyydellä $\\frac{\\lambda}{\\lambda+${c}\\mu}=${fr(val)}$.`,
+      ref: 'Lause 9.10; tentti 22.2.2023, tehtävä 3', kind: 'prob',
+    });
+  }
   if (level === 2) {
     const k = rng.int(1, c - 1);
     const rate = lam.add(mu.mul(k));
@@ -1733,6 +1773,26 @@ const branchingBinom = withRetry((rng, level) => {
       ref: 'Lause 6.2', kind: 'nonneg',
     });
   }
+  if (level === 3 && nC === 2 && rng.chance(0.5)) {
+    // tentti 12/2023 3(c): ainakin yksi tartuttava päivänä 2
+    const phi0 = q.mul(q);
+    const phi1 = q.add(p.mul(phi0)).pow(2);
+    const val = ONE.sub(phi1);
+    const choices = buildChoices(rng, fopt(val), [
+      fopt(ONE.sub(phi0), 'Laskit todennäköisyyden, että tartuttavia on päivänä 1. Päivänä 2 tarvitaan $\\varphi(\\varphi(0))$.', 'one-step'),
+      fopt(phi1, 'Laskit todennäköisyyden, että päivänä 2 ei ole yhtään tartuttavaa (komplementti).', 'complement'),
+      fopt(m.mul(m).lt(ONE) ? m.mul(m) : ONE.sub(phi0.mul(phi0)), m.mul(m).lt(ONE) ? 'Laskit odotusarvon $E(X_2)=m^2$, et todennäköisyyttä.' : 'Korotit $p(0)$:n toiseen. Tyhjä toinen sukupolvi vaatii, että kaikkien ensimmäisen sukupolven jäsenten suvut sammuvat: $\\varphi(\\varphi(0))$.', m.mul(m).lt(ONE) ? 'prob-vs-expect' : 'misread'),
+      fopt(ONE.sub(phi0.mul(phi0)), 'Korotit $p(0)$:n toiseen. Tyhjä toinen sukupolvi vaatii, että kaikkien ensimmäisen sukupolven jäsenten suvut sammuvat: $\\varphi(\\varphi(0))$.', 'misread'),
+    ], 'prob');
+    return question({
+      topic: 't7', level,
+      prompt: `${story} Millä todennäköisyydellä päivänä 2 on ainakin yksi tartuttava, eli $P(X_2\\ge1)$?`,
+      choices,
+      explain: `Lause 7.3: $\\varphi_{X_2}=\\varphi\\circ\\varphi$, joten $P(X_2=0)=\\varphi(\\varphi(0))$. Tässä $\\varphi(0)=q^2=${fr(phi0)}$ ja $\\varphi(${fr(phi0)})=(q+p\\cdot${fr(phi0)})^2=${fr(phi1)}$. Siis $P(X_2\\ge1)=1-${fr(phi1)}=${fr(val)}$.`,
+      ref: 'Lause 7.3', kind: 'prob',
+      oracle: { type: 'ext2c', coefs: num([q.mul(q), p.mul(q).mul(2), p.mul(p)]) },
+    });
+  }
   if (level === 3) {
     const t = rng.int(3, 5);
     const val = m.pow(t);
@@ -1751,6 +1811,32 @@ const branchingBinom = withRetry((rng, level) => {
     });
   }
   const coefs = [q.mul(q), p.mul(q).mul(2), p.mul(p)];
+  if (level === 4 && rng.chance(0.4)) {
+    // tentti 12/2022 3: geometrinen munamäärä, munat kuoriutuvat todennäköisyydellä h
+    const g = rng.pick([F(1, 2), F(2, 3), F(3, 4), F(4, 5)]);
+    const h = rng.pick([F(1, 2), F(2, 3), F(3, 4), F(1, 3)]);
+    const mm = g.mul(h).div(ONE.sub(g));
+    need(!mm.eq(ONE), 'critical');
+    const n = rng.int(1, 3);
+    const eta1 = mm.le(ONE) ? ONE : mm.inv();
+    const val = eta1.pow(n);
+    const geoCoefs = Array.from({ length: 400 }, (_, k) => (1 / (1 + mm.toNumber())) * (mm.toNumber() / (1 + mm.toNumber())) ** k);
+    const choices = buildChoices(rng, fopt(val), [
+      n > 1 ? fopt(eta1, `Laskit yhden tuholaisen suvun sukupuuton. Kun alussa on ${n} riippumatonta tuholaista, todennäköisyys on $\\eta^{${n}}$ (Lause 7.7).`, 'forgot-power') : null,
+      fopt(ONE.sub(g).div(g).le(ONE) ? ONE.sub(g).div(g).pow(n) : ONE, 'Unohdit kuoriutumistodennäköisyyden: harvennus pienentää keskimääräistä jälkeläismäärää tekijällä $h$.', 'forgot-thinning'),
+      eta1.eq(ONE) ? null : fopt(ONE, 'Valitsit kiintopisteen 1, vaikka $m>1$.', 'root-one'),
+      fopt(ONE.div(ONE.add(mm)).pow(n), 'Laskit vain todennäköisyyden, ettei yksikään muna kuoriudu ensimmäisenä päivänä ($p(0)$).', 'one-step'),
+      fopt(mm.lt(ONE) ? mm.pow(n) : ONE.sub(mm.inv()).pow(n), 'Sekoitit kiintopisteen ja odotusarvon.', 'misread'),
+    ], 'prob');
+    return question({
+      topic: 't7', level,
+      prompt: `Tuholaiset elävät päivän ja munivat illalla. Munien määrä on geometrinen, $P(Y=k)=(1-p)p^k$, missä $p=${fr(g)}$. Torjunta-aineen vuoksi kukin muna kuoriutuu muista riippumatta todennäköisyydellä $h=${fr(h)}$. Alussa tuholaisia on $X_0=${n}$. Millä todennäköisyydellä tuholaiset kuolevat sukupuuttoon?`,
+      choices,
+      explain: `Kuoriutuvat munat ovat satunnaissumma, joten Lauseen 6.9 mukaan $\\varphi_h(x)=\\varphi_Y(1-h+hx)=\\frac{1-p}{1-p(1-h+hx)}=\\frac{1}{1+m(1-x)}$, missä $m=\\frac{ph}{1-p}=${fr(mm)}$. Yhtälö $\\varphi_h(s)=s$ eli $(s-1)(ms-1)=0$ antaa juuret $1$ ja $1/m$. ${mm.gt(ONE) ? `Koska $m>1$, $\\eta=1/m=${fr(eta1)}$` : 'Koska $m<1$, $\\eta=1$'} (Lause 7.6), ja ${n} tuholaisesta $\\eta^{${n}}=${fr(val)}$ (Lause 7.7).`,
+      ref: 'Lauseet 6.9, 7.6 ja 7.7; tentti 12/2022, tehtävä 3', kind: 'prob',
+      oracle: { type: 'eta', coefs: geoCoefs, n },
+    });
+  }
   if (level === 4) {
     const eta = p.le(F(1, 2)) ? ONE : q.mul(q).div(p.mul(p));
     const choices = buildChoices(rng, fopt(eta), [
@@ -1767,6 +1853,28 @@ const branchingBinom = withRetry((rng, level) => {
       explain: `Lause 7.6: $\\eta$ on yhtälön $\\varphi(s)=(q+ps)^2=s$ pienin ratkaisu välillä $[0,1]$, $q=1-p$. Yhtälö $p^2s^2+(2pq-1)s+q^2=0$ jakautuu tekijöihin $(s-1)(p^2s-q^2)=0$, joten juuret ovat $1$ ja $(q/p)^2$. ${p.le(F(1, 2)) ? `Nyt $m=2p\\le1$, joten $\\eta=1$ (Lause 7.8).` : `Nyt $m=2p>1$ ja $\\eta=(${fr(q)}/${fr(p)})^2=${fr(eta)}$.`}`,
       ref: 'Lauseet 7.6 ja 7.8', kind: 'prob',
       oracle: { type: 'eta', coefs: num(coefs), n: 1 },
+    });
+  }
+  if (rng.chance(0.5)) {
+    // tentti 12/2023 3(e): rokotuskattavuus, jolla epidemia sammuu varmasti
+    const e = rng.pick([F(9, 10), F(4, 5)]);
+    const pp = rng.pick([F(2, 3), F(3, 4), F(4, 5), F(3, 5)]);
+    const v = ONE.sub(ONE.div(pp.mul(2))).div(e).mul(100); // prosenttia
+    need(v.lt(F(100)), 'v');
+    const pct = (x) => ({ v: x.toNumber(), k: 'P' + dec(x.toNumber(), 1), t: `$${dec(x.toNumber(), 1)}\\,\\%$` });
+    const opt = (x, why, tag) => ({ ...pct(x), why, tag });
+    const choices = buildChoices(rng, pct(v), [
+      opt(ONE.sub(ONE.div(pp.mul(2))).mul(100), 'Unohdit rokotteen tehon: vain osa rokotetuista on immuuneja, joten kattavuus jaetaan teholla.', 'missing-factor'),
+      opt(ONE.sub(ONE.div(pp.mul(2))).mul(e).mul(100), 'Kerroit teholla, kun pitäisi jakaa.', 'misread'),
+      opt(F(50), 'Oletit, että puolet riittää. Raja määräytyy ehdosta $m=2p(1-ev)\\le1$.', 'misread'),
+      opt(ONE.sub(pp).mul(100), 'Käytit tartuntatodennäköisyyden komplementtia. Ehto on $m\\le1$ (Lause 7.8).', 'misread'),
+    ], 'nonneg');
+    return question({
+      topic: 't7', level,
+      prompt: `Epidemiassa jokainen tartuttava kohtaa kaksi henkilöä, ja kontakti tartuttaa todennäköisyydellä $p=${fr(pp)}$. Rokote antaa täyden suojan ${dec(e.toNumber() * 100, 0)} %:lle rokotetuista, ja muihin se ei vaikuta. Kun väestöstä rokotetaan osuus $v$, kontakti osuu rokotettuun todennäköisyydellä $v$. Mikä on pienin rokotuskattavuus, jolla epidemia sammuu varmasti?`,
+      choices,
+      explain: `Kontakti tartuttaa, jos kohde ei ole suojattu: tehollinen todennäköisyys on $p(1-ev)$, missä $e=${fr(e)}$. Keskimääräinen jälkeläismäärä on $m=2p(1-ev)$, ja Lauseen 7.8 mukaan sukupuutto on varma, kun $m\\le1$. Siis $1-ev\\le\\frac1{2p}$ eli $v\\ge\\frac{1-1/(2p)}{e}=${fr(v.div(100))}\\approx${dec(v.toNumber(), 1)}\\,\\%$.`,
+      ref: 'Lause 7.8, Lause 9.7 (harvennus); tentti 12/2023, tehtävä 3', kind: 'nonneg',
     });
   }
   const r = q.mul(q).div(p.mul(p));
@@ -1970,6 +2078,73 @@ const ising = withRetry((rng, level) => {
 });
 
 // ============================================================
+// Tenttityyppi: kahden pelaajan turnaus (tentit 2/2023 ja 12/2023, tehtävä 2)
+// ============================================================
+const PA = [F(3, 5), F(2, 3), F(3, 4), F(4, 5), F(7, 10)];
+const tournament = withRetry((rng, level) => {
+  const a = rng.pick(PA), b = ONE.sub(a);
+  const story = `Pelialgoritmit A ja B pelaavat toistuvasti toisiaan vastaan. A voittaa kunkin pelin todennäköisyydellä $p=${fr(a)}$ muista peleistä riippumatta. Olkoon $X_t=M_t-N_t$ A:n ja B:n voittojen erotus $t$ pelin jälkeen ($X_0=0$).`;
+  if (level <= 2) {
+    const t = level === 1 ? 2 : rng.pick([3, 4]);
+    const k = level === 1 ? 0 : (t === 3 ? rng.pick([1, -1]) : rng.pick([0, 2, -2]));
+    const w = (t + k) / 2; // A:n voitot
+    const val = F(binom(t, w)).mul(a.pow(w)).mul(b.pow(t - w));
+    const choices = buildChoices(rng, fopt(val), [
+      fopt(a.pow(w).mul(b.pow(t - w)), `Laskit vain yhden järjestyksen todennäköisyyden. Järjestyksiä on $\\binom{${t}}{${w}}=${binom(t, w)}$.`, 'one-path'),
+      fopt(F(binom(t, w)).mul(b.pow(w)).mul(a.pow(t - w)), 'A:n ja B:n todennäköisyydet vaihtoivat paikkaa: A:n voittoja on $(t+k)/2$.', 'reversed'),
+      fopt(a.pow(w), 'Unohdit B:n voittojen tekijän $(1-p)^{t-w}$.', 'missing-factor'),
+      fopt(F(1, t + 1), 'Oletit kaikki erotuksen arvot yhtä todennäköisiksi.', 'uniform'),
+      fopt(F(binom(t, w), 2 ** t), 'Käytit reilun pelin todennäköisyyttä $\\tfrac12$.', 'fair-formula'),
+    ], 'prob');
+    return question({
+      topic: 't4', level,
+      prompt: `${story} Laske $P(X_{${t}}=${k})$.`,
+      choices,
+      explain: `$X$ on satunnaiskävely joukossa $\\mathbb Z$: $P(x,x+1)=p$ ja $P(x,x-1)=1-p$. Ehto $X_{${t}}=${k}$ tarkoittaa, että A voittaa $w=(t+k)/2=${w}$ peliä ${t}:stä, joten todennäköisyys on $\\binom{${t}}{${w}}p^{${w}}(1-p)^{${t - w}}=${fr(val)}$.`,
+      ref: 'Lause 1.9', kind: 'prob',
+    });
+  }
+  if (level === 4) {
+    // ensimmäinen kaksi peräkkäistä voittoa
+    const val = b.mul(b).mul(ONE.add(a)).div(ONE.sub(a.mul(b)));
+    const P = [[0, a, b, 0, 0], [0, 0, b, a, 0], [0, a, 0, 0, b], [0, 0, 0, 1, 0], [0, 0, 0, 0, 1]].map((r) => r.map((x) => (x instanceof Fraction ? x.toNumber() : x)));
+    const choices = buildChoices(rng, fopt(val), [
+      fopt(b.mul(b), 'Laskit vain todennäköisyyden, että B voittaa kaksi ensimmäistä peliä. Turnaus voi jatkua pidempään.', 'one-path'),
+      fopt(b.mul(b).div(a.mul(a).add(b.mul(b))), 'Käytit sääntöä "kaksi voittoa enemmän kuin toinen". Tässä vaaditaan kaksi peräkkäistä voittoa.', 'misread'),
+      fopt(b.mul(b).mul(ONE.add(a)), 'Unohdit, että voittoputket voivat vuorotella monta kertaa: tarvitaan geometrinen sarja $1/(1-p(1-p))$.', 'missing-factor'),
+      fopt(ONE.sub(val), 'Laskit A:n voittotodennäköisyyden.', 'complement'),
+    ], 'prob');
+    return question({
+      topic: 't4', level,
+      prompt: `${story} Turnauksen voittaa se, joka voittaa ensimmäisenä kaksi peliä peräkkäin. Millä todennäköisyydellä B voittaa turnauksen?`,
+      choices,
+      explain: `Tilat ovat: viimeisen pelin voitti A ($A_1$) tai B ($B_1$). Merkitään $h_A$ ja $h_B$ B:n voittotodennäköisyyksiksi näistä tiloista. Ensiaskelyhtälöt (Lause 4.4): $h_B=q+p\\,h_A$ ja $h_A=q\\,h_B$, missä $q=1-p$. Näistä $h_B=\\frac{q}{1-pq}$ ja $h_A=\\frac{q^2}{1-pq}$. Alusta: $p\\,h_A+q\\,h_B=\\frac{q^2(1+p)}{1-pq}=${fr(val)}$.`,
+      ref: 'Lause 4.4', kind: 'prob',
+      oracle: { type: 'hit', P, a: 4, b: 3, x: 0 },
+    });
+  }
+  // tasot 3 ja 5: k voittoa enemmän kuin toinen -> vararikko
+  const k = level === 3 ? 2 : 3;
+  const al = a.div(b);
+  const val = b.pow(k).div(a.pow(k).add(b.pow(k)));
+  const choices = buildChoices(rng, fopt(val), [
+    fopt(b.pow(k), `Laskit todennäköisyyden, että B voittaa ${k} ensimmäistä peliä. Erotus voi heilua edestakaisin.`, 'p-power'),
+    fopt(F(1, 2), 'Käytit reilun pelin kaavaa $x/M=\\tfrac12$, vaikka pelit eivät ole reiluja.', 'fair-formula'),
+    fopt(ONE.sub(val), 'Laskit A:n voittotodennäköisyyden.', 'complement'),
+    fopt(b, 'Laskit yhden pelin voittotodennäköisyyden.', 'misread'),
+    k === 3 ? fopt(b.mul(b).div(a.mul(a).add(b.mul(b))), 'Käytit kahden voiton eron kaavaa. Tässä ero on kolme.', 'misread') : null,
+  ], 'prob');
+  return question({
+    topic: 't4', level,
+    prompt: `${story} Turnauksen voittaa se, jolla on ensimmäisenä ${k} voittoa enemmän kuin toisella. Millä todennäköisyydellä B voittaa turnauksen?`,
+    choices,
+    explain: `Siirretään erotusta: $Y_t=X_t+${k}$ on vararikkoketju joukossa $\\{0,\\dots,${2 * k}\\}$, alkutila ${k}. B:n näkökulmasta askel ylös (kohti B:n voittoa) on todennäköisyydellä $q=1-p$. Lause 4.7 arvolla $\\alpha=p/q=${fr(al)}$: $h(${k})=\\frac{\\alpha^{${k}}-1}{\\alpha^{${2 * k}}-1}=\\frac{1}{\\alpha^{${k}}+1}=\\frac{q^{${k}}}{p^{${k}}+q^{${k}}}=${fr(val)}$.`,
+    ref: 'Lause 4.7', kind: 'prob',
+    oracle: { type: 'ruin', p: b.toNumber(), M: 2 * k, x: k, ruin: false },
+  });
+});
+
+// ============================================================
 // Rekisteri
 // ============================================================
 export const generators = [
@@ -1996,6 +2171,7 @@ export const generators = [
   { id: 'branching-binom', topic: 't7', title: 'Epidemia haarautumisprosessina', generate: branchingBinom },
   { id: 'half-life', topic: 't8', title: 'Puoliintumisaika ja hajoamiset', generate: halfLife },
   { id: 'ising', topic: 't11', title: 'Ising-malli', generate: ising },
+  { id: 'tournament', topic: 't4', title: 'Kahden pelaajan turnaus', generate: tournament },
 ];
 
 // Virhetyyppien selitteet tilastoihin
