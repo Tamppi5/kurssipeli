@@ -7,6 +7,8 @@ import * as L from './lib/learning.js';
 import * as E from './lib/engine.js';
 import { makeRng, randomSeed } from './lib/rng.js';
 import { setGlossary, getTerm, allTerms, hasGlossary } from './lib/glossary.js';
+import * as FC from './lib/forecast.js';
+import { renderForecastChart } from './lib/forecast-chart.js';
 
 const $app = document.getElementById('app');
 let index = null;      // content/index.json
@@ -93,8 +95,10 @@ function record(item, correct, choice) {
     if (!e.label) e.label = (choice.why || '').split(/(?<=[.:])\s/)[0].slice(0, 90);
   }
   store.logAnswer(correct);
+  FC.recordHistory(ctx, c, examCfg(), store.today());
   store.save();
 }
+const examCfg = () => FC.examConfig(ctx.data, cs().gradeOverride);
 
 // ---------- sessiot ----------
 function startSession(opts) {
@@ -276,6 +280,7 @@ function viewHome() {
       }).join('')}
     </div>
   </section>
+  ${forecastCard()}
   <button class="btn primary big" id="continue">
     <span>Jatka</span><small>${esc(slotLabel(tgt))}</small>
   </button>
@@ -308,7 +313,8 @@ function viewMap() {
     return `<li class="world">
       <div class="world-head">
         <span class="world-num">${ti + 1}</span>
-        <div><h2>${esc(t.name)}</h2><span class="muted">${esc(t.ref || '')} · osaaminen ${m} %</span></div>
+        <div class="wh-text"><h2>${esc(t.name)}</h2><span class="muted">${esc(t.ref || '')} · osaaminen ${m} %</span></div>
+        ${t.review ? `<a class="btn small review-link" href="#/review/${esc(t.id)}" aria-label="Kertaa teoria: ${esc(t.name)}">📘 Teoria</a>` : ''}
       </div>
       <div class="path">
         ${LEVEL_SLOTS.map((n) => {
@@ -517,6 +523,7 @@ function viewMastery() {
   <header class="top slim"><h1>Osaaminen</h1>
     <div class="chips"><span class="chip">🔥 ${store.currentStreak()} pv (paras ${st.streak.best || 0})</span><span class="chip">${totalN} vastausta · ${totalN ? pct(totalR / totalN) : '–'}</span></div>
   </header>
+  ${forecastCard()}
   <section class="card"><div class="card-head"><h2>Heikoimmat aiheet</h2></div>
     <ul class="weak">${weakest.map((r) => `<li><span>${esc(r.t.name)}<small class="muted"> · ${r.m} %</small></span><button class="btn small" data-practice="${r.t.id}">Harjoittele</button></li>`).join('')}</ul>
   </section>
@@ -655,16 +662,132 @@ const VIEWS = {
   mastery: [viewMastery, bindMastery],
   settings: [viewSettings, bindSettings],
   glossary: [viewGlossary, bindGlossary],
+  forecast: [viewForecast, bindForecast],
+  review: [viewReview, bindReview],
 };
 function render() {
-  const route = (location.hash.replace(/^#\//, '') || 'home').split('?')[0];
+  const [route, arg] = (location.hash.replace(/^#\//, '') || 'home').split('?')[0].split('/');
   const [view, bind] = VIEWS[route] || VIEWS.home;
   if (route !== 'play') clearInterval(examTimer);
-  const html = view();
+  const html = view(arg);
   if (html === null) { go('home'); return; }
   $app.dataset.view = route;
   $app.innerHTML = html;
-  bind();
+  if (route !== 'play') window.scrollTo(0, 0);
+  bind(arg);
+}
+
+// ---------- tenttiennuste ----------
+const fmt1 = (x) => (Math.round(x * 10) / 10).toString().replace('.', ',');
+const gradeText = (g) => (g === 0 ? 'hylätty' : String(g));
+function forecastCard() {
+  const cfg = examCfg();
+  if (!cfg) return '';
+  const c = cs();
+  const e = FC.estimate(ctx, c, cfg);
+  const dleft = FC.daysUntil(c.examDate, store.today());
+  const answered = Object.values(c.topicStats).reduce((s, x) => s + x.n, 0);
+  return `<a class="card forecast-card" href="#/forecast">
+    <div class="fc-grade g${e.grade}"><span>${answered ? e.grade : '?'}</span><small>${answered && !e.grade ? 'hylätty' : 'arvio'}</small></div>
+    <div class="fc-text"><b>Tenttiennuste</b><span>${answered ? `${fmt1(e.pts)} / ${cfg.maxPoints} p` : 'Vastaa kysymyksiin, niin arvio tarkentuu'}${dleft !== null && dleft >= 0 ? ` · tenttiin ${dleft} pv` : ''}</span></div>
+    <span class="fc-arrow" aria-hidden="true">›</span>
+  </a>`;
+}
+function viewForecast() {
+  const cfg = examCfg();
+  if (!cfg) return `<header class="top slim"><h1>Tenttiennuste</h1></header><p class="muted">Tälle kurssille ei ole määritelty tentin rakennetta (kenttä exam).</p>${nav('mastery')}`;
+  const c = cs();
+  const today = store.today();
+  const e = FC.estimate(ctx, c, cfg);
+  const proj = FC.projection(c.forecast || {}, c.examDate, cfg);
+  const exams = c.exams.map((x) => ({ date: store.today(new Date(x.date)), pts: (x.right / x.total) * cfg.maxPoints }));
+  const dleft = FC.daysUntil(c.examDate, today);
+  const rows = e.perTopic.filter((x) => x.w > 0).sort((a, b) => b.lost - a.lost);
+  const zero = e.perTopic.filter((x) => x.w === 0);
+  const answered = Object.values(c.topicStats).reduce((s, x) => s + x.n, 0);
+  const topicRef = (id) => ctx.topics.find((t) => t.id === id);
+  return `
+  <header class="top slim"><h1>Tenttiennuste</h1><p class="muted">${esc(ctx.data.code)} · ${cfg.maxPoints} pisteen tentti</p></header>
+  <section class="card fc-hero">
+    <div class="fc-grade big g${e.grade}"><span>${answered ? e.grade : '?'}</span><small>${answered && !e.grade ? 'hylätty' : 'arvosana'}</small></div>
+    <div>
+      <div class="fc-points">${fmt1(e.pts)} <small>/ ${cfg.maxPoints} p</small></div>
+      <div class="muted">vaihteluväli ${fmt1(e.lo)}–${fmt1(e.hi)} p</div>
+      ${dleft !== null ? `<div class="fc-days">${dleft > 0 ? `Tenttiin ${dleft} päivää` : dleft === 0 ? 'Tentti on tänään' : 'Tenttipäivä on mennyt'}</div>` : '<div class="fc-days muted">Aseta tenttipäivä alta</div>'}
+    </div>
+  </section>
+  ${proj ? `<p class="fc-proj">Nykyvauhdilla (${proj.perDay >= 0 ? '+' : ''}${fmt1(proj.perDay * 7)} p viikossa) arvio tenttipäivänä on noin <b>${fmt1(proj.pts)} p</b>, arvosana <b>${gradeText(FC.gradeFor(proj.pts, cfg))}</b>.</p>` : `<p class="fc-proj muted">${c.examDate ? 'Trendi piirtyy, kun arvioita on kertynyt vähintään kolmelta päivältä.' : 'Kun asetat tenttipäivän, käyrä näyttää myös suunnan tenttipäivään.'}</p>`}
+  ${renderForecastChart({ history: c.forecast || {}, exams, cfg, examDate: c.examDate, proj, today })}
+  <section class="card"><div class="card-head"><h2>Eniten pisteitä saatavilla</h2><span class="muted">arvio / tentin painoarvo</span></div>
+    <ul class="fc-topics">${rows.map((x) => `<li>
+      <div class="fct-head"><span class="fct-name">${esc(x.name)}</span><span class="fct-pts">${fmt1(x.pts)} / ${fmt1(x.w)} p</span></div>
+      <span class="m-bar"><span style="width:${(100 * x.p).toFixed(0)}%"></span></span>
+      <div class="fct-actions">${topicRef(x.topic)?.review ? `<a class="btn small" href="#/review/${esc(x.topic)}">📘 Teoria</a>` : ''}<button class="btn small" data-practice="${esc(x.topic)}">Harjoittele</button><span class="muted small">${x.n} vastausta</span></div>
+    </li>`).join('')}</ul>
+    ${zero.length ? `<p class="muted small">Ei vanhoissa tenteissä (painoarvo 0): ${zero.map((x) => esc(x.name)).join(', ')}.</p>` : ''}
+  </section>
+  <details class="card fc-how"><summary>Miten arvio lasketaan?</summary>
+    <p>Jokaisella aiheella on painoarvo eli tentissä odotettavat pisteet${cfg.basis ? ` (${esc(cfg.basis)})` : ''}. Aiheen luokituksesta lasketaan todennäköisyys vastata oikein tenttitason kysymykseen. Monivalinnassa arvaamalla osuu neljäsosaan, joten se vähennetään: <i>osaa ratkaista</i> = (P(oikein) − ¼) / ¾. Arvio on painoarvojen ja näiden todennäköisyyksien tulojen summa.</p>
+    <p>Tentissä lasketaan ja perustellaan ilman vaihtoehtoja, joten arvio on todennäköisesti hieman optimistinen. Vertaa sitä koeharjoitusten tuloksiin (vinoneliöt käyrällä). Vaihteluväli kapenee, kun vastauksia kertyy.</p>
+  </details>
+  <details class="card"><summary>Tenttipäivä ja arvosanarajat</summary>
+    <label class="row"><span>Tenttipäivä</span><input type="date" id="examDate" value="${esc(c.examDate || '')}"></label>
+    <p class="muted small">Arvosanojen 1–5 alarajat pisteinä (${cfg.maxPoints} p).${ctx.data.exam?.gradesNote ? ` ${esc(ctx.data.exam.gradesNote)}` : ''}</p>
+    <div class="grade-inputs">${cfg.grades.map((g, i) => `<label><span>${i + 1}</span><input type="number" step="0.5" min="0" max="${cfg.maxPoints}" data-grade="${i}" value="${g}"></label>`).join('')}</div>
+    <div class="actions left"><button class="btn small" id="saveGrades">Tallenna rajat</button><button class="btn small" id="resetGrades">Palauta oletukset</button></div>
+  </details>
+  ${nav('mastery')}`;
+}
+function bindForecast() {
+  const c = cs();
+  document.querySelectorAll('[data-practice]').forEach((b) => b.addEventListener('click', () => startPractice(b.dataset.practice)));
+  const d = document.getElementById('examDate');
+  if (d) d.onchange = () => { c.examDate = d.value || null; store.save(); render(); };
+  document.getElementById('saveGrades')?.addEventListener('click', () => {
+    const vals = [...document.querySelectorAll('[data-grade]')].map((i) => Number(i.value));
+    if (vals.some((v) => !Number.isFinite(v)) || vals.some((v, i) => i && v <= vals[i - 1])) { toast('Rajojen pitää olla kasvavassa järjestyksessä.'); return; }
+    c.gradeOverride = { grades: vals };
+    FC.recordHistory(ctx, c, examCfg(), store.today());
+    store.save(); toast('Arvosanarajat tallennettu.'); render();
+  });
+  document.getElementById('resetGrades')?.addEventListener('click', () => { c.gradeOverride = null; store.save(); render(); });
+}
+
+// ---------- kertaussivut ----------
+function viewReview(topicId) {
+  const t = ctx.topics.find((x) => x.id === topicId);
+  if (!t || !t.review) return null;
+  const rv = t.review;
+  const seen = new Set();
+  const T = { terms: seen };
+  const ex = rv.example;
+  return `
+  <header class="top slim"><a class="back" href="#/map">‹ Kartta</a><h1>${esc(t.name)}</h1><p class="muted">${esc(t.ref || '')} · kertaus</p></header>
+  ${rv.summary?.length ? `<section class="card review"><div class="card-head"><h2>Tiivistelmä</h2></div><ul class="rv-list">${rv.summary.map((s) => `<li>${md(s, T)}</li>`).join('')}</ul></section>` : ''}
+  ${(rv.strategies || []).map((s) => `<section class="card review"><div class="card-head"><h2>${esc(s.title)}</h2></div><ol class="rv-steps">${s.steps.map((x) => `<li>${md(x, T)}</li>`).join('')}</ol></section>`).join('')}
+  ${ex ? `<section class="card review rv-example"><div class="card-head"><h2>Mallitehtävä</h2>${ex.source ? `<span class="muted">${esc(ex.source)}</span>` : ''}</div>
+    <div class="prompt">${md(ex.prompt, T)}</div>
+    ${ex.diagram ? renderDiagram(ex.diagram) : ''}
+    <ol class="rv-solution">${ex.steps.map((s, i) => `<li class="rv-step" data-step="${i}" ${i > 0 ? 'hidden' : ''}>${md(s, T)}</li>`).join('')}</ol>
+    ${ex.answer ? `<p class="rv-answer" hidden><b>Vastaus:</b> ${md(ex.answer, T)}</p>` : ''}
+    <div class="actions left"><button class="btn primary small" id="nextStep">Näytä seuraava vaihe</button><button class="btn small" id="allSteps">Näytä kaikki</button></div>
+  </section>` : ''}
+  <div class="actions"><button class="btn primary" data-practice="${esc(t.id)}">Harjoittele aihetta</button><a class="btn" href="#/map">Takaisin karttaan</a></div>
+  ${nav('map')}`;
+}
+function bindReview() {
+  document.querySelectorAll('[data-practice]').forEach((b) => b.addEventListener('click', () => startPractice(b.dataset.practice)));
+  const steps = [...document.querySelectorAll('.rv-step')];
+  const answer = document.querySelector('.rv-answer');
+  const btn = document.getElementById('nextStep');
+  const done = () => { if (answer) answer.hidden = false; btn?.remove(); document.getElementById('allSteps')?.remove(); };
+  btn?.addEventListener('click', () => {
+    const next = steps.find((s) => s.hidden);
+    if (next) { next.hidden = false; next.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    if (!steps.some((s) => s.hidden)) done();
+  });
+  document.getElementById('allSteps')?.addEventListener('click', () => { steps.forEach((s) => { s.hidden = false; }); done(); });
+  if (steps.length <= 1) done();
 }
 
 // Näppäimistö: 1–4 valitsee, Enter jatkaa

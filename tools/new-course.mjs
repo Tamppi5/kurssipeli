@@ -25,7 +25,20 @@ if (existsSync(contentFile) || existsSync(genFile)) {
 
 const pack = {
   id, title, code, source,
-  topics: [{ id: 't1', name: 'Ensimmäinen aihe', ref: 'Luku 1' }],
+  topics: [{
+    id: 't1', name: 'Ensimmäinen aihe', ref: 'Luku 1',
+    review: {
+      summary: ['Esimerkkitiivistelmä: korvaa luvun keskeisillä määritelmillä ja lauseilla, esim. $P(A\\cap B)=P(A)P(B)$ riippumattomille tapahtumille.'],
+      strategies: [{ title: 'Näin ratkaiset tyypillisen tehtävän', steps: ['Ensimmäinen vaihe.', 'Toinen vaihe.'] }],
+      example: { source: 'Vanha tentti tai materiaalin esimerkki', prompt: 'Mallitehtävän teksti.', steps: ['Ratkaisun ensimmäinen vaihe.', 'Toinen vaihe.'], answer: 'Vastaus.' },
+    },
+  }],
+  exam: {
+    maxPoints: 24, grades: [12, 14.4, 16.8, 19.2, 21.6],
+    gradesNote: 'Oletusrajat 50/60/70/80/90 % – tarkista oikeat rajat kurssin ohjeista.',
+    basis: 'oletus; päivitä vanhojen tenttien pistejakaumasta',
+    weights: { t1: 24 },
+  },
   glossary: {
     todennakoisyys: {
       term: 'Todennäköisyys', en: 'probability', stems: ['todennäköisyy'], topic: 't1', ref: 'Luku 1',

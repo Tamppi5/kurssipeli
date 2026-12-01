@@ -111,6 +111,36 @@ for (const c of index.courses) {
   const unused = [...used].filter(([, n]) => n === 0).map(([id]) => id);
   if (unused.length) warnings.push(`${c.id}: ${unused.length} käsitettä ei linkity pakan teksteissä (näkyvät silti Käsitteet-listassa): ${unused.join(', ')}`);
 
+  // tentin rakenne (tenttiennuste)
+  if (course.exam) {
+    const ex = course.exam;
+    const w = `${c.id}/exam`;
+    if (!(ex.maxPoints > 0)) err(`${w}: maxPoints puuttuu`);
+    if (!(Array.isArray(ex.grades) && ex.grades.length === 5 && ex.grades.every((g, i) => g > 0 && g <= ex.maxPoints && (!i || g > ex.grades[i - 1])))) err(`${w}: grades = 5 kasvavaa alarajaa väliltä (0, maxPoints]`);
+    const ws = Object.entries(ex.weights || {});
+    ws.forEach(([t, v]) => { if (!topics.has(t)) err(`${w}: painon aihetta ${t} ei ole`); if (!(v >= 0)) err(`${w}: paino ${t} = ${v}`); });
+    const sum = ws.reduce((s, [, v]) => s + v, 0);
+    if (Math.abs(sum - ex.maxPoints) > 0.01) err(`${w}: painojen summa ${sum} ≠ maxPoints ${ex.maxPoints}`);
+  } else warnings.push(`${c.id}: exam-kenttä puuttuu, joten tenttiennustetta ei näytetä`);
+
+  // kertaussivut
+  for (const t of course.topics || []) {
+    if (!t.review) { warnings.push(`${c.id}/${t.id}: kertaussivu (review) puuttuu`); continue; }
+    const rv = t.review, w = `${c.id}/${t.id}/review`;
+    if (!Array.isArray(rv.summary) || !rv.summary.length) err(`${w}: summary puuttuu`);
+    (rv.summary || []).forEach((s, i) => checkText(s, `${w} summary ${i + 1}`));
+    (rv.strategies || []).forEach((s, i) => {
+      if (!s.title || !Array.isArray(s.steps) || !s.steps.length) err(`${w}: strategia ${i + 1} vaatii title ja steps`);
+      checkText(s.title, `${w} strategia ${i + 1}`);
+      (s.steps || []).forEach((x, j) => checkText(x, `${w} strategia ${i + 1} vaihe ${j + 1}`));
+    });
+    if (rv.example) {
+      const ex = rv.example;
+      if (!ex.prompt || !Array.isArray(ex.steps) || !ex.steps.length) err(`${w}: mallitehtävä vaatii prompt ja steps`);
+      [ex.prompt, ex.answer, ...(ex.steps || [])].forEach((x, j) => checkText(x, `${w} mallitehtävä ${j}`));
+    }
+  }
+
   // generaattorit
   const gfile = path.join(root, 'generators', `${c.id}.js`);
   if ((course.generators || []).length) {

@@ -96,6 +96,8 @@ Edistyminen tallentuu laitteelle (localStorage). Ennen puhelimen vaihtoa avaa **
 * **Haaste:** loputon sarja. Jokaisella aiheella on Elo-luokitus (alku 1000, K = 32). Kysymyksen vaikeusluku on 700 + 150 · taso, ja peli valitsee kysymyksiä 50–150 pistettä luokituksesi yläpuolelta.
 * **Koeharjoitus:** 20 kysymystä koko kurssista ja aikaa 2 min/kysymys (40 min). Palaute tulee vasta lopussa aiheittaisen erittelyn kanssa.
 * **Kertaus (Leitner):** väärin mennyt kysymys palaa saman tason lopussa (uusinta ei vaikuta tähtiin). Sen jälkeen se palaa 1, 3, 7 ja 16 päivän päästä. Uuden tason kysymyksistä noin 30 % on muiden aiheiden erääntyneitä kertauksia. Laskutehtävä palaa kertauksessa samana tehtävätyyppinä mutta uusilla luvuilla.
+* **Tenttiennuste:** *Osaaminen → Tenttiennuste* näyttää edistymiskäyrän arvosanavyöhykkeineen, nykyisen arvion pisteinä ja arvosanana vaihteluväleineen, suunnan tenttipäivään (kun tenttipäivä on asetettu) ja aiheet järjestettynä sen mukaan, mistä on eniten pisteitä saatavilla. Arvio lasketaan aiheiden luokituksista tenttitason kysymyksiä vastaan, ja siitä vähennetään arvausosuus. Aiheiden painot tulevat kurssipaketin `exam`-kentästä (MS-C2111: kolmen vanhan tentin pistejakauma). Arvosanarajat voi muuttaa näkymässä.
+* **Kertaussivut:** maailmakartan *📘 Teoria* -napista avautuu aiheen tiivistelmä, ratkaisustrategia ja mallitehtävä vanhasta tentistä. Ratkaisu avautuu vaihe kerrallaan.
 * **Osaamiskartta:** osaamisprosentti = 50 % kertauslaatikoista + 50 % luokituksesta, kerrottuna kattavuudella (8 eri kysymystä aiheesta = täysi). Kartasta näet heikoimmat aiheet ja pääset harjoittelemaan niitä suoraan. Lisäksi näet vastaukset päivittäin, tarkkuuden aiheittain ja yleisimmät virhetyypit (väärien vaihtoehtojen `tag`-tunnisteista).
 
 ---
@@ -172,6 +174,8 @@ Paketin muoto:
 ```
 
 * `glossary` (valinnainen, suositeltava): klikattavat käsitteet muodossa `"tunniste": {"term", "en", "def", "ref", "topic", "stems"}`. Teksteissä sana linkittyy, kun se alkaa jollakin `stems`-vartalolla (esim. `"tasapainojakaum"`), tai käsin merkinnällä `[[tunniste]]` / `[[tunniste|teksti]]`. Klikkaus avaa selityksen alapaneeliin, ja kaikki käsitteet ovat listana näkymässä *Osaaminen → Käsitteet*.
+* `exam` (valinnainen, suositeltava): `{"maxPoints": 24, "grades": [12, 14.4, 16.8, 19.2, 21.6], "weights": {"t1": 6, ...}, "basis": "…", "gradesNote": "…"}`. Painojen summa on `maxPoints`.
+* `topics[].review` (valinnainen): `{"summary": [...], "strategies": [{"title", "steps": [...]}], "example": {"source", "prompt", "steps": [...], "answer", "diagram"}}`.
 * `level` on 1–5. Jos pakan suurin taso on 3, se tulkitaan vanhaksi 1–3-asteikoksi (voit pakottaa kentällä `"levelScale": 3` tai `5`).
 * `tag` (valinnainen) on virhetyypin tunniste tilastoja varten.
 * `diagram`: `layout` on `"circle"` tai `"line"`, ja `edges` ovat muotoa `[lähtö, kohde, nimiö]`. Silmukat (lähtö = kohde) piirretään silmukoina, ja kaksisuuntaiset nuolet kaarretaan eri puolille.

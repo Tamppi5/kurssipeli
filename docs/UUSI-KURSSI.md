@@ -49,7 +49,14 @@ Claude lukee tämän tiedoston ja projektin `CLAUDE.md`:n automaattisesti, joten
 
    Vartalo kattaa taivutusmuodot: esimerkiksi `"tasapainojakaum"` linkittää sanat *tasapainojakauma*, *tasapainojakauman* ja *tasapainojakaumaa*. Vältä vartaloita, jotka osuvat arkisiin sanoihin. Tarvittaessa käsitteen voi merkitä käsin: `[[tunniste]]` tai `[[tunniste|näkyvä teksti]]`. Validaattori varoittaa käsitteistä, jotka eivät linkity mihinkään.
 
-8. **Tarkistus:**
+8. **Tenttiennuste** (`exam`): kirjoita tentin maksimipisteet (`maxPoints`), arvosanojen 1–5 alarajat (`grades`) sekä aiheiden painot (`weights`). Painot ovat vaiheen 4 tenttianalyysistä saadut keskimääräiset pisteet aihetta kohden, ja niiden summa on `maxPoints`. Kirjaa painojen peruste kenttään `basis`. Jos arvosanarajat eivät ole tiedossa, käytä oletusta 50/60/70/80/90 % ja kerro siitä kentässä `gradesNote`, jolloin käyttäjä voi muuttaa rajat pelissä.
+
+9. **Kertaussivut** (`topics[].review`): jokaiselle aiheelle MAFYn tyyliin:
+   * `summary`: 4–6 tiivistä virkettä keskeisistä määritelmistä ja lauseista viitteineen
+   * `strategies`: 1–2 ratkaisustrategiaa (`title` + `steps`) tyypilliselle tenttitehtävälle
+   * `example`: mallitehtävä mieluiten vanhasta tentistä (`source`, `prompt`, `steps` vaihe kerrallaan, `answer`, valinnaisesti `diagram`). Laske jokainen vaihe huolellisesti ja tarkista tulos generaattorin tai testin avulla, jos mahdollista.
+
+10. **Tarkistus:**
    ```bash
    node tools/validate.mjs
    ```
@@ -58,9 +65,9 @@ Claude lukee tämän tiedoston ja projektin `CLAUDE.md`:n automaattisesti, joten
    ```
    Katso uudet kysymykset selaimessa 360 px leveydellä (`python3 -m http.server 8000`). Tarkista, ettei vaakavieritystä ole ja että kuvat ovat luettavia.
 
-9. **Ristiintarkistus toisella mallilla.** Anna pakka ja materiaali eri tekoälymallille ja pyydä ratkaisemaan jokainen kysymys itse ennen merkityn vastauksen katsomista (alkuperäisen promptin liite B).
+11. **Ristiintarkistus toisella mallilla.** Anna pakka ja materiaali eri tekoälymallille ja pyydä ratkaisemaan jokainen kysymys itse ennen merkityn vastauksen katsomista (alkuperäisen promptin liite B).
 
-10. **Julkaisu:**
+12. **Julkaisu:**
     ```bash
     node tools/build-sw.mjs
     ```
