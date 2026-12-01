@@ -77,8 +77,11 @@ h2.section { margin: 28px 0 10px; }
 .top { padding: 8px 2px 16px; }
 .top.slim h1 { font-size: 30px; }
 .top p { margin: 6px 0 0; }
-.course-code, .course-select { font-weight: 700; letter-spacing: .08em; font-size: 13px; color: var(--accent); text-transform: uppercase; }
-.course-select { border: 0; background: transparent; padding: 0; min-height: 44px; max-width: 100%; }
+.course-code { font-weight: 700; letter-spacing: .08em; font-size: 13px; color: var(--accent); text-transform: uppercase; }
+.course-code a { color: inherit; text-transform: none; letter-spacing: 0; font-weight: 600; }
+.course-list { display: grid; gap: 12px; margin: 8px 0 16px; }
+.course-card { display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: inherit; }
+.course-card b { font-size: 19px; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .chip { background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-size: 16px; font-weight: 600; }
 .chip.hot { border-color: var(--gold); }

@@ -1,9 +1,11 @@
 // GENEROITU: node tools/build-sw.mjs – älä muokkaa käsin.
 // Välimuisti ensin: kaikki tiedostot tallennetaan asennuksessa, joten peli toimii lentokonetilassa.
-const VERSION = 'f1bf587d9c27';
+const VERSION = '06096165e693';
 const CACHE = 'kurssipeli-' + VERSION;
 const ASSETS = [
   "./",
+  "ms-c2111/",
+  "ms-c2128/",
   "index.html",
   "app.js",
   "styles.css",
@@ -53,7 +55,11 @@ const ASSETS = [
   "icons/apple-touch-icon.png",
   "icons/icon-192.png",
   "icons/icon-512.png",
-  "icons/icon.svg"
+  "icons/icon.svg",
+  "ms-c2111/index.html",
+  "ms-c2111/manifest.webmanifest",
+  "ms-c2128/index.html",
+  "ms-c2128/manifest.webmanifest"
 ];
 
 self.addEventListener('install', (event) => {
@@ -85,7 +91,7 @@ self.addEventListener('fetch', (event) => {
       if (res.ok) cache.put(req, res.clone());
       return res;
     } catch (e) {
-      if (req.mode === 'navigate') return (await cache.match('./index.html')) || Response.error();
+      if (req.mode === 'navigate') return (await cache.match(new URL('index.html', req.url))) || (await cache.match('./index.html')) || Response.error();
       throw e;
     }
   })());

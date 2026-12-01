@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- GENEROITU: node tools/build-sw.mjs (pohja ../index.html) – älä muokkaa käsin. -->
+<html lang="fi" data-course="ms-c2128">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>MS-C2128 Prediction and Time Series Analysis – Kurssipeli</title>
+  <meta name="description" content="Offline-oppimispeli tenttiharjoitteluun: monivalinnat, kuvat ja välitön palaute.">
+  <meta name="theme-color" content="#5b3df5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#141317" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="MS-C2128">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="../vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+  <main id="app" class="app">
+    <div class="boot">Ladataan…</div>
+  </main>
+  <noscript><p class="boot-error">Kurssipeli tarvitsee JavaScriptin.</p></noscript>
+  <script>
+    // file://-osoitteesta ES-moduulit ja sisältötiedostot eivät lataudu: näytetään ohje.
+    if (location.protocol === 'file:') {
+      document.getElementById('app').innerHTML =
+        '<div class="boot-error"><h1>Käynnistä palvelimen kautta</h1>' +
+        '<p>Selain ei lataa pelin moduuleja eikä kysymystiedostoja suoraan <code>file://</code>-osoitteesta.</p>' +
+        '<p>Aja pelin kansiossa <code>python3 -m http.server 8000</code> ja avaa <code>http://localhost:8000</code>.</p></div>';
+    }
+  </script>
+  <script type="module" src="../app.js"></script>
+</body>
+</html>

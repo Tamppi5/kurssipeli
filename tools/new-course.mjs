@@ -120,4 +120,5 @@ Seuraavaksi (ks. docs/UUSI-KURSSI.md):
   1. kirjoita aiheet, sanasto ja kysymykset materiaalista
   2. kirjoita generaattorit toistuville laskutehtävätyypeille
   3. node tools/validate.mjs && node tools/test-generators.mjs
-  4. node tools/build-sw.mjs ja julkaise`);
+  4. node tools/build-sw.mjs (luo myös kurssisivun ${id}/) ja julkaise
+Kurssin osoite julkaisun jälkeen: https://tamppi5.github.io/kurssipeli/${id}/`);

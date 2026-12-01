@@ -2,6 +2,8 @@
 
 Offline-PWA tenttiharjoitteluun, julkaistu: https://tamppi5.github.io/kurssipeli/ (repo Tamppi5/kurssipeli, haara `main`, GitHub Pages juuresta). Käyttöliittymä ja selitykset ovat suomeksi, ja keskeiset termit englanniksi suluissa.
 
+Jokainen kurssi on oma pelinsä omassa osoitteessaan `https://tamppi5.github.io/kurssipeli/<id>/` (id = kurssikoodi pienillä kirjaimilla, esim. `ms-c2111`), ja sen edistyminen tallentuu omalle localStorage-avaimelleen `kurssipeli.v2:<id>`. Etusivu on kurssilista. Kun käyttäjä antaa kurssikoodin ja materiaalit (vanhat tentit, kurssikirja, tehtävämonisteet), tee uusi kurssi `docs/UUSI-KURSSI.md`:n työnkululla. Kurssisivun kansio syntyy komennolla `node tools/build-sw.mjs`.
+
 ## Periaatteet
 
 * **Peli on kurssiriippumaton.** Kaikki kurssisisältö on tiedostoissa `content/<id>.json` ja `generators/<id>.js`. Pelin koodiin (`app.js`, `lib/`) ei saa tulla kurssikohtaisia asioita. Uusi kurssi lisätään tiedoston `docs/UUSI-KURSSI.md` työnkululla, ja pohja tehdään komennolla `node tools/new-course.mjs`.
@@ -15,7 +17,7 @@ Offline-PWA tenttiharjoitteluun, julkaistu: https://tamppi5.github.io/kurssipeli
 ```bash
 node tools/validate.mjs                  # sisältöpaketit ja sanastot
 node tools/test-generators.mjs [N] [id]  # generaattorit, N toistoa per taso (oletus 1000)
-node tools/build-sw.mjs                  # päivitä sw.js:n tiedostolista ja versio ennen julkaisua
+node tools/build-sw.mjs                  # kurssisivut <id>/ + 404.html ja sw.js (tiedostolista, versio) ennen julkaisua
 python3 -m http.server 8000              # paikallinen testaus
 ```
 
@@ -32,6 +34,9 @@ python3 -m http.server 8000              # paikallinen testaus
 * `lib/engine.js`: sessioiden kokoaminen
 * `lib/learning.js`: Leitner-kertaus ja Elo
 * `lib/glossary.js`: käsitteiden linkitys
+* `lib/refs.js`: lähdeviittausten ("Lause 9.7") linkitys
+* `lib/store.js`: kurssikohtainen tallennus ja vanhan yhteisen tallennuksen siirto
+* `<id>/`, `404.html`: generoituja (build-sw), älä muokkaa käsin
 * `lib/render.js`: KaTeX-renderöinti
 * `lib/diagram.js` ja `lib/plot.js`: SVG-kuvat
 * `generators/common.js`: murtolukumatriisit, `buildChoices` ja `question`

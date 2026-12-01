@@ -7,11 +7,15 @@ Peli on kurssiriippumaton: pelin koodi (`app.js`, `lib/`) ei tiedä mitään yks
 | `content/<id>.json` | aiheet, käsitesanasto (klikattavat käsitteet), käsitekysymykset |
 | `generators/<id>.js` | laskutehtävägeneraattorit, jotka tuottavat loputtomasti uusia tehtäviä |
 
+Jokainen kurssi on oma pelinsä: sillä on oma osoite kurssikoodilla, esimerkiksi `https://tamppi5.github.io/kurssipeli/ms-c2111/`, oma aloitusnäytön kuvake ja oma edistymisensä. Edistyminen tallentuu laitteelle avaimella `kurssipeli.v2:<id>`, eivätkä kurssit näe toistensa tietoja. Pelin etusivu listaa kaikki kurssit. Kurssisivun (`<id>/index.html` ja `<id>/manifest.webmanifest`) tekee `node tools/build-sw.mjs` automaattisesti `content/index.json`:n perusteella, joten niitä ei kirjoiteta käsin. Isoilla kirjaimilla kirjoitettu osoite (`.../kurssipeli/MS-C2111`) ohjautuu oikeaan kansioon.
+
 ## Nopein tapa: anna Clauden tehdä se
 
-Kopioi kurssimateriaalit (moniste, kalvot, harjoitukset, vanhat tentit) yhteen kansioon. Avaa sitten Claude Code tässä `kurssipeli`-kansiossa ja anna sille tämä pyyntö:
+Lähtötiedoiksi riittävät **kurssikoodi**, **kurssikirja tai luentomoniste**, **harjoitus- ja tehtävämonisteet** sekä **vanhat tentit** (PDF:t). Kopioi ne yhteen kansioon pelin kansion ulkopuolelle, koska materiaaleja ei julkaista. Avaa sitten Claude Code ja anna sille tämä pyyntö:
 
-> Lisää kurssipeliin uusi kurssi **[KOODI Nimi]**. Materiaalit ovat kansiossa **[polku]**: luentomoniste **[tiedosto]**, harjoitukset **[tiedostot]** ja vanhat tentit **[tiedostot]**. Tentti kattaa **[luvut]**. Noudata tiedoston `docs/UUSI-KURSSI.md` työnkulkua ja `CLAUDE.md`:n sääntöjä. Tee ensin lyhyt suunnitelma: aiheet, tenttien toistuvat tehtävätyypit ja niistä tehtävät generaattorit. Odota hyväksyntääni.
+> Tee kurssipeliin uusi kurssi **[KOODI Nimi]**. Materiaalit ovat kansiossa **[polku]**: kurssikirja **[tiedosto]**, tehtävämonisteet **[tiedostot]** ja vanhat tentit **[tiedostot]**. Tentti kattaa **[luvut]**. Noudata tiedoston `docs/UUSI-KURSSI.md` työnkulkua ja `CLAUDE.md`:n sääntöjä. Tee ensin lyhyt suunnitelma: aiheet, tenttien toistuvat tehtävätyypit ja niistä tehtävät generaattorit. Odota hyväksyntääni.
+
+Valmis peli löytyy julkaisun jälkeen osoitteesta `https://tamppi5.github.io/kurssipeli/<kurssikoodi pienillä kirjaimilla>/`.
 
 Claude lukee tämän tiedoston ja projektin `CLAUDE.md`:n automaattisesti, joten sen ei tarvitse arvata rakennetta.
 
@@ -23,7 +27,7 @@ Claude lukee tämän tiedoston ja projektin `CLAUDE.md`:n automaattisesti, joten
    ```
    Komento luo sisältöpaketin ja generaattoritiedoston, jotka läpäisevät testit heti, ja lisää kurssin `content/index.json`:iin.
 
-2. **Lue materiaali.** Tekstimuotoisista PDF:istä teksti saadaan irti `pypdf`:llä. Skannatut PDF:t (vanhat tentit) luetaan sivu kerrallaan kuvina. Kirjaa jokaisen luvun määritelmät, lauseet ja kaavat **materiaalin omalla numeroinnilla** (esim. "Lause 2.14").
+2. **Lue materiaali.** Tekstimuotoisista PDF:istä teksti saadaan irti `pypdf`:llä tai macOS:ssä ilman asennuksia PDFKitillä (Swift-skripti, joka tulostaa `PDFDocument(url:).page(at:).string` sivu kerrallaan). Skannatut PDF:t (vanhat tentit) luetaan sivu kerrallaan kuvina. Kirjaa jokaisen luvun määritelmät, lauseet ja kaavat **materiaalin omalla numeroinnilla** (esim. "Lause 2.14").
 
 3. **Aiheet.** Yleensä yksi aihe vastaa yhtä lukua. Pelissä jokainen aihe on maailma, jossa on 5 tasoa ja loppuvastus.
 

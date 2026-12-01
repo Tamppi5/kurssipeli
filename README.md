@@ -79,7 +79,7 @@ Avaa pelin osoite **kerran verkossa ollessa**, jotta service worker tallentaa ti
 2. Avaa valikko ⋮.
 3. Valitse *Asenna sovellus* tai *Lisää aloitusnäytölle*.
 
-Edistyminen tallentuu laitteelle (localStorage). Ennen puhelimen vaihtoa avaa **Asetukset → Vie JSON**. Uudessa puhelimessa valitse **Asetukset → Tuo JSON**.
+Jokaisella kurssilla on oma osoite (esim. `https://tamppi5.github.io/kurssipeli/ms-c2111/`) ja oma aloitusnäytön kuvake: lisää kuvake kurssin omasta osoitteesta. Edistyminen tallentuu laitteelle (localStorage) kurssikohtaisesti, avaimella `kurssipeli.v2:<id>`. Vanha yhteinen tallennus siirtyy kurssille automaattisesti, kun kurssin osoite avataan ensimmäisen kerran. Ennen puhelimen vaihtoa avaa **Asetukset → Vie JSON**. Uudessa puhelimessa valitse **Asetukset → Tuo JSON**.
 
 ---
 

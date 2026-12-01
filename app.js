@@ -24,6 +24,9 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 // ---------- apurit ----------
 const cs = () => store.course(ctx.id);
+// Kurssisivu (<id>/index.html) kertoo kurssin attribuutilla <html data-course="...">; etusivulla sitä ei ole.
+const COURSE = document.documentElement.dataset.course || null;
+const ROOT_URL = new URL('./', import.meta.url).href;
 const settings = () => store.load().settings;
 const topicName = (id) => ctx.topics.find((t) => t.id === id)?.name || id;
 const levelKey = (topicId, n) => `${topicId}:${n}`;
@@ -309,9 +312,7 @@ function viewHome() {
   const streak = store.currentStreak();
   const due = E.dueKeys(ctx, c).length;
   const tgt = continueTarget();
-  const courseSel = index.courses.length > 1
-    ? `<select class="course-select" id="courseSel" aria-label="Kurssi">${index.courses.map((x) => `<option value="${x.id}" ${x.id === ctx.id ? 'selected' : ''}>${esc(x.code)} ${esc(x.title)}</option>`).join('')}</select>`
-    : `<div class="course-code">${esc(ctx.data.code)}</div>`;
+  const courseSel = `<div class="course-code">${esc(ctx.data.code)}${index.courses.length > 1 ? ` · <a href="${esc(ROOT_URL)}">kaikki kurssit</a>` : ''}</div>`;
   return `
   <header class="top">
     ${courseSel}
@@ -352,8 +353,6 @@ function bindHome() {
   document.getElementById('challenge').onclick = () => startChallenge();
   document.getElementById('exam').onclick = startExam;
   document.getElementById('tomap').onclick = () => go('map');
-  const sel = document.getElementById('courseSel');
-  if (sel) sel.onchange = async () => { await switchCourse(sel.value); render(); };
 }
 
 function viewMap() {
@@ -747,7 +746,7 @@ function bindSettings() {
   const st = store.load();
   document.getElementById('vib').onchange = (e) => { st.settings.vibrate = e.target.checked; store.save(); if (e.target.checked) vibrate(true); };
   document.getElementById('unl').onchange = (e) => { st.settings.unlockAll = e.target.checked; store.save(); };
-  document.getElementById('export').onclick = () => download(`kurssipeli-edistyminen-${store.today()}.json`, store.exportJSON());
+  document.getElementById('export').onclick = () => download(`kurssipeli-${ctx.id}-edistyminen-${store.today()}.json`, store.exportJSON());
   document.getElementById('import').onchange = async (e) => {
     const f = e.target.files[0];
     if (!f) return;
@@ -950,18 +949,35 @@ document.addEventListener('keydown', (e) => {
 });
 
 async function switchCourse(id) {
-  const entry = index.courses.find((c) => c.id === id) || index.courses[0];
+  const entry = index.courses.find((c) => c.id === id);
+  if (!entry) throw new Error(`Kurssia ${id} ei löydy luettelosta content/index.json.`);
+  store.useCourse(entry.id);
   ctx = await E.loadCourse(entry);
   setGlossary(ctx.data.glossary);
   setRefs(ctx.data.refs);
-  store.load().settings.course = ctx.id;
-  store.save();
+}
+
+// Etusivu (ilman kurssia): kurssilista. Jokaisella kurssilla on oma osoite <id>/ ja oma tallennus.
+function viewCourseList() {
+  const rows = index.courses.map((x) => {
+    const c = store.peek(x.id);
+    const n = c ? Object.values(c.topicStats || {}).reduce((a, t) => a + t.n, 0) : 0;
+    return `<a class="card course-card" href="${esc(new URL(`${x.id}/`, ROOT_URL).href)}">
+      <span class="course-code">${esc(x.code)}</span><b>${esc(x.title)}</b>
+      <span class="muted small">${n ? `${n} vastausta` : 'Ei vielä aloitettu'}</span>
+    </a>`;
+  }).join('');
+  return `
+  <header class="top"><h1>Kurssipeli</h1><p class="muted">Valitse kurssi. Jokaisella kurssilla on oma osoite ja oma edistymisensä.</p></header>
+  <div class="course-list">${rows}</div>
+  <p class="muted small">Puhelimen aloitusnäytölle: avaa kurssi ja valitse selaimen valikosta <i>Lisää Koti-valikkoon</i>. Kurssin osoite on muotoa <code>${esc(new URL('kurssikoodi/', ROOT_URL).href)}</code>.</p>`;
 }
 
 async function boot() {
   try {
     index = await E.loadIndex();
-    await switchCourse(store.load().settings.course || index.courses[0].id);
+    if (!COURSE) { $app.dataset.view = 'courses'; $app.innerHTML = viewCourseList(); return; }
+    await switchCourse(COURSE);
     window.addEventListener('hashchange', render);
     render();
   } catch (e) {
@@ -971,7 +987,7 @@ async function boot() {
 }
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  navigator.serviceWorker.register('./sw.js').then((reg) => {
+  navigator.serviceWorker.register(new URL('sw.js', import.meta.url), { scope: ROOT_URL }).then((reg) => {
     reg.addEventListener('updatefound', () => {
       const nw = reg.installing;
       nw?.addEventListener('statechange', () => {
