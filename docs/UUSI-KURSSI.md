@@ -1,0 +1,73 @@
+# Uuden kurssin lisääminen
+
+Peli on kurssiriippumaton: pelin koodi (`app.js`, `lib/`) ei tiedä mitään yksittäisestä kurssista. Kurssi koostuu kahdesta tiedostosta:
+
+| Tiedosto | Sisältö |
+|---|---|
+| `content/<id>.json` | aiheet, käsitesanasto (klikattavat käsitteet), käsitekysymykset |
+| `generators/<id>.js` | laskutehtävägeneraattorit, jotka tuottavat loputtomasti uusia tehtäviä |
+
+## Nopein tapa: anna Clauden tehdä se
+
+Kopioi kurssimateriaalit (moniste, kalvot, harjoitukset, vanhat tentit) yhteen kansioon. Avaa sitten Claude Code tässä `kurssipeli`-kansiossa ja anna sille tämä pyyntö:
+
+> Lisää kurssipeliin uusi kurssi **[KOODI Nimi]**. Materiaalit ovat kansiossa **[polku]**: luentomoniste **[tiedosto]**, harjoitukset **[tiedostot]** ja vanhat tentit **[tiedostot]**. Tentti kattaa **[luvut]**. Noudata tiedoston `docs/UUSI-KURSSI.md` työnkulkua ja `CLAUDE.md`:n sääntöjä. Tee ensin lyhyt suunnitelma: aiheet, tenttien toistuvat tehtävätyypit ja niistä tehtävät generaattorit. Odota hyväksyntääni.
+
+Claude lukee tämän tiedoston ja projektin `CLAUDE.md`:n automaattisesti, joten sen ei tarvitse arvata rakennetta.
+
+## Työnkulku (vaihe vaiheelta)
+
+1. **Pohja.** Aja:
+   ```bash
+   node tools/new-course.mjs <id> <KOODI> "<Nimi>" "<Lähdemateriaali>"
+   ```
+   Komento luo sisältöpaketin ja generaattoritiedoston, jotka läpäisevät testit heti, ja lisää kurssin `content/index.json`:iin.
+
+2. **Lue materiaali.** Tekstimuotoisista PDF:istä teksti saadaan irti `pypdf`:llä. Skannatut PDF:t (vanhat tentit) luetaan sivu kerrallaan kuvina. Kirjaa jokaisen luvun määritelmät, lauseet ja kaavat **materiaalin omalla numeroinnilla** (esim. "Lause 2.14").
+
+3. **Aiheet.** Yleensä yksi aihe vastaa yhtä lukua. Pelissä jokainen aihe on maailma, jossa on 5 tasoa ja loppuvastus.
+
+4. **Analysoi vanhat tentit ensin.** Tee taulukko: tentti, tehtävä, tehtävätyyppi, pisteet. Toistuvat tehtävätyypit ovat tärkein sisältö. Esimerkiksi MS-C2111:ssä matriisien tunnistus ja teho-osaston jonomalli toistuivat kahdessa tentissä kolmesta.
+
+5. **Generaattorit** (`generators/<id>.js`) toistuville laskutehtäville, tärkeimmät ensin:
+   * Laske tarkasti murtoluvuilla (`Fraction`). Desimaaleja käytetään vain eksponentti- ja logaritmilausekkeissa, ja ne kirjoitetaan pilkulla (`0{,}5`).
+   * Valitse parametrit niin, että luvut ovat siistejä. Tarvittaessa rakenna ensin vastaus ja vasta sitten tehtävä.
+   * Väärät vaihtoehdot lasketaan tyypillisistä virheistä, ja jokaisen `why` nimeää virheen. Anna vähintään 4–5 virhettä, koska `buildChoices` karsii päällekkäiset.
+   * Vaikeus 1–5: (1) määritelmät, (2) lauseiden ehdot, (3) yksivaiheinen lasku, (4) monivaiheinen lasku, (5) tenttitason ansa.
+   * Lisää `oracle`-tiedot, jos vastauksen voi tarkistaa toisella menetelmällä (iterointi, simulointi, liukuluvut), ja vastaava tarkistus `tools/test-generators.mjs`:n `oracles`-olioon.
+   * Lisää käsin laskettuja tapauksia (`eq(...)`) materiaalin esimerkeistä ja vanhojen tenttien vastauksista.
+
+6. **Käsitekysymykset** (`questions`): 8–15 kysymystä aihetta kohden. Kirjoita määritelmistä, lauseiden ehdoista ja "mikä väite pitää paikkansa" -kysymyksistä. Tee lisäksi tarinatehtäviä vanhojen tenttien tyyliin.
+
+7. **Käsitesanasto** (`glossary`): 30–50 keskeistä käsitettä. Jokaisella käsitteellä:
+   * `term`: suomenkielinen nimi
+   * `en`: englanninkielinen nimi
+   * `def`: lyhyt määritelmä, kaavat KaTeXilla
+   * `ref`: viite materiaaliin
+   * `topic`: aihe, jota harjoitellaan
+   * `stems`: sanan **vartalot**, joista käsite tunnistetaan tekstistä
+
+   Vartalo kattaa taivutusmuodot: esimerkiksi `"tasapainojakaum"` linkittää sanat *tasapainojakauma*, *tasapainojakauman* ja *tasapainojakaumaa*. Vältä vartaloita, jotka osuvat arkisiin sanoihin. Tarvittaessa käsitteen voi merkitä käsin: `[[tunniste]]` tai `[[tunniste|näkyvä teksti]]`. Validaattori varoittaa käsitteistä, jotka eivät linkity mihinkään.
+
+8. **Tarkistus:**
+   ```bash
+   node tools/validate.mjs
+   ```
+   ```bash
+   node tools/test-generators.mjs 1000 <id>
+   ```
+   Katso uudet kysymykset selaimessa 360 px leveydellä (`python3 -m http.server 8000`). Tarkista, ettei vaakavieritystä ole ja että kuvat ovat luettavia.
+
+9. **Ristiintarkistus toisella mallilla.** Anna pakka ja materiaali eri tekoälymallille ja pyydä ratkaisemaan jokainen kysymys itse ennen merkityn vastauksen katsomista (alkuperäisen promptin liite B).
+
+10. **Julkaisu:**
+    ```bash
+    node tools/build-sw.mjs
+    ```
+    Sen jälkeen `git commit` ja `git push`. Puhelin näyttää ilmoituksen *Uusi sisältö saatavilla*.
+
+## Mitä ei kannata tehdä
+
+* Älä keksi kaavoja, joita materiaalissa ei ole. Jätä kysymys mieluummin pois.
+* Älä muuta pelin koodia kurssikohtaisesti. Jos kurssi tarvitsee uuden kuvatyypin (kuten Ising-ruudukko `spins`), lisää se yleisenä `lib/plot.js`:ään, `tools/validate.mjs`:ään ja README:hen.
+* Älä kirjoita kysymyksiä kirjoittajista, sivunumeroista tai muotoilusta.

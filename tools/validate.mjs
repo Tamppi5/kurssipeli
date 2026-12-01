@@ -12,6 +12,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import katex from '../vendor/katex/katex.mjs';
 import { splitMath, dollarCount, KATEX_OPTIONS } from '../lib/mathtext.js';
+import { setGlossary, linkTerms } from '../lib/glossary.js';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const errors = [];
@@ -84,6 +85,32 @@ for (const c of index.courses) {
       }
     }
   }
+  // käsitesanasto (glossary)
+  const gl = course.glossary || {};
+  const glIds = Object.keys(gl);
+  for (const [id, e] of Object.entries(gl)) {
+    const w = `${c.id}/glossary/${id}`;
+    if (!/^[\w-]+$/.test(id)) err(`${w}: tunnisteessa saa olla vain kirjaimia, numeroita, _ ja -`);
+    if (!e.term || !e.def) err(`${w}: term ja def ovat pakollisia`);
+    if (e.stems !== undefined && !(Array.isArray(e.stems) && e.stems.every((s) => typeof s === 'string' && s.trim().length >= 3))) err(`${w}: stems on taulukko vähintään 3 merkin vartaloita`);
+    if (e.topic && !topics.has(e.topic)) err(`${w}: aihetta ${e.topic} ei ole`);
+    checkText(e.def, `${w} def`);
+    checkText(e.ref, `${w} ref`);
+  }
+  setGlossary(gl);
+  const used = new Map(glIds.map((id) => [id, 0]));
+  for (const q of course.questions || []) {
+    for (const t of [q.prompt, q.explain, ...(q.choices || []).map((x) => x.why)]) {
+      for (const m of String(t || '').matchAll(/\[\[([\w-]+)(?:\|[^\]]+)?\]\]/g)) if (!gl[m[1]]) err(`${c.id}/${q.id}: käsitettä [[${m[1]}]] ei ole sanastossa`);
+      for (const seg of splitMath(String(t || ''))) {
+        if (seg.type !== 'text') continue;
+        for (const m of linkTerms(seg.value, new Set()).matchAll(/data-term="([\w-]+)"/g)) used.set(m[1], (used.get(m[1]) || 0) + 1);
+      }
+    }
+  }
+  const unused = [...used].filter(([, n]) => n === 0).map(([id]) => id);
+  if (unused.length) warnings.push(`${c.id}: ${unused.length} käsitettä ei linkity pakan teksteissä (näkyvät silti Käsitteet-listassa): ${unused.join(', ')}`);
+
   // generaattorit
   const gfile = path.join(root, 'generators', `${c.id}.js`);
   if ((course.generators || []).length) {
@@ -99,7 +126,7 @@ for (const c of index.courses) {
   }
   const perTopic = {};
   (course.questions || []).forEach((q) => { perTopic[q.topic] = (perTopic[q.topic] || 0) + 1; });
-  console.log(`${c.code} ${course.title}: ${(course.questions || []).length} kysymystä, ${(course.generators || []).length} generaattoria, aiheittain ${Object.entries(perTopic).map(([k, v]) => `${k}:${v}`).join(' ')}`);
+  console.log(`${c.code} ${course.title}: ${(course.questions || []).length} kysymystä, ${(course.generators || []).length} generaattoria, ${glIds.length} käsitettä, aiheittain ${Object.entries(perTopic).map(([k, v]) => `${k}:${v}`).join(' ')}`);
 }
 
 warnings.forEach((w) => console.warn('  ! ' + w));

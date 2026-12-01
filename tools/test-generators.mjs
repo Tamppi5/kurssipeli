@@ -154,7 +154,11 @@ function checkQuestion(q, where) {
 }
 
 // ---------- 1–2: kaikki generaattorit ----------
-const files = readdirSync(path.join(root, 'generators')).filter((f) => /^ms-.*\.js$/.test(f));
+// kaikki kurssien generaattoritiedostot (apumoduulit pois); valinnainen 2. argumentti rajaa kurssiin
+const only = process.argv[3];
+const files = readdirSync(path.join(root, 'generators'))
+  .filter((f) => f.endsWith('.js') && !['common.js', 'fraction.js'].includes(f))
+  .filter((f) => !only || f === `${only}.js`);
 let total = 0, withOracle = 0;
 const t0 = Date.now();
 for (const f of files) {

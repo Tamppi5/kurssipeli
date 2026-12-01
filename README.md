@@ -87,6 +87,7 @@ Edistyminen tallentuu laitteelle (localStorage). Ennen puhelimen vaihtoa avaa **
 
 * **Kysymys:** 4 vaihtoehtoa, joista täsmälleen yksi on oikein. Järjestys sekoitetaan joka kerta. Laskutehtävissä (`calcFirst`) vaihtoehdot ovat piilossa, kunnes painat *Näytä vaihtoehdot*.
 * **Palaute heti:** tuomio, selitys valitsemasi väärän vaihtoehdon virheestä, perustelu, viite materiaaliin, *Miksi muut vaihtoehdot ovat väärin* ja *Ilmoita virheellinen kysymys*. Puhelin värisee, ja värinän voi kytkeä pois asetuksista.
+* **Klikattavat käsitteet:** kysymyksissä ja selityksissä pisteviivalla alleviivatut käsitteet avaavat lyhyen määritelmän, englanninkielisen termin ja viitteen materiaaliin. Peli säilyy taustalla. MS-C2111:ssä on 43 ja MS-C2128:ssa 20 käsitettä.
 * **Näppäimistö:** `1–4` valitsee vaihtoehdon. `Enter` näyttää vaihtoehdot tai jatkaa. Koeharjoituksessa `←`/`→` siirtää kysymyksestä toiseen.
 * **Eteneminen:** kurssi → maailmat (aiheet) → tasot 1–5 ja loppuvastus (♛). Tasolla on 8 kysymystä ja loppuvastuksessa 10. Tähdet: 60 % = ★, 80 % = ★★, 100 % = ★★★. Seuraava taso aukeaa kahdella tähdellä. Asetuksista voi avata kaikki tasot.
 * **Vaikeus 1–5:** (1) määritelmät, (2) lauseiden ehdot, (3) yksivaiheiset laskut, (4) monivaiheiset laskut, (5) tenttitason ansat. Vanhat 1–3-tasoiset pakat muunnetaan automaattisesti (1→1, 2→3, 3→5).
@@ -128,6 +129,12 @@ Tarkistaa sisältöpaketit: täsmälleen yksi oikea vaihtoehto, ei päällekkäi
 
 ## 6. Uuden kurssin lisääminen
 
+Koko työnkulku ja valmis pyyntö Claudelle ovat tiedostossa [`docs/UUSI-KURSSI.md`](docs/UUSI-KURSSI.md). Pohja syntyy yhdellä komennolla:
+
+```bash
+node tools/new-course.mjs ms-a0503 MS-A0503 "Kurssin nimi" "Lähdemateriaali"
+```
+
 ### 6.1 Sisältöpaketti `content/<kurssi>.json`
 
 Lisää kurssi tiedostoon `content/index.json`:
@@ -164,6 +171,7 @@ Paketin muoto:
 }
 ```
 
+* `glossary` (valinnainen, suositeltava): klikattavat käsitteet muodossa `"tunniste": {"term", "en", "def", "ref", "topic", "stems"}`. Teksteissä sana linkittyy, kun se alkaa jollakin `stems`-vartalolla (esim. `"tasapainojakaum"`), tai käsin merkinnällä `[[tunniste]]` / `[[tunniste|teksti]]`. Klikkaus avaa selityksen alapaneeliin, ja kaikki käsitteet ovat listana näkymässä *Osaaminen → Käsitteet*.
 * `level` on 1–5. Jos pakan suurin taso on 3, se tulkitaan vanhaksi 1–3-asteikoksi (voit pakottaa kentällä `"levelScale": 3` tai `5`).
 * `tag` (valinnainen) on virhetyypin tunniste tilastoja varten.
 * `diagram`: `layout` on `"circle"` tai `"line"`, ja `edges` ovat muotoa `[lähtö, kohde, nimiö]`. Silmukat (lähtö = kohde) piirretään silmukoina, ja kaksisuuntaiset nuolet kaarretaan eri puolille.

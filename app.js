@@ -6,6 +6,7 @@ import * as store from './lib/store.js';
 import * as L from './lib/learning.js';
 import * as E from './lib/engine.js';
 import { makeRng, randomSeed } from './lib/rng.js';
+import { setGlossary, getTerm, allTerms, hasGlossary } from './lib/glossary.js';
 
 const $app = document.getElementById('app');
 let index = null;      // content/index.json
@@ -334,19 +335,20 @@ function bindMap() {
   document.querySelector('.node.current')?.scrollIntoView({ block: 'center' });
 }
 
-function feedbackHtml(item, chosen, verdict) {
+function feedbackHtml(item, chosen, verdict, seen = new Set()) {
   const q = item.q;
   const ch = q.choices[chosen];
   const ok = ch.ok;
   const correct = q.choices.find((c) => c.ok);
   const others = q.choices.filter((c, i) => !c.ok && i !== chosen);
+  const T = { terms: seen };
   return `<section class="feedback ${ok ? 'ok' : 'bad'}" aria-live="polite">
     <div class="verdict">${esc(verdict)}</div>
-    ${!ok ? `<p class="why-chosen"><b>Valitsemasi vaihtoehto:</b> ${md(ch.why)}</p>` : ''}
-    <p class="explain">${!ok ? `<b>Oikea vastaus:</b> ${md(correct.t)}<br>` : ''}${md(q.explain)}</p>
+    ${!ok ? `<p class="why-chosen"><b>Valitsemasi vaihtoehto:</b> ${md(ch.why, T)}</p>` : ''}
+    <p class="explain">${!ok ? `<b>Oikea vastaus:</b> ${md(correct.t)}<br>` : ''}${md(q.explain, T)}</p>
     ${q.ref ? `<p class="ref">📖 ${md(q.ref)}</p>` : ''}
     ${(ok ? q.choices.filter((c) => !c.ok) : others).length ? `<details class="others"><summary>Miksi muut vaihtoehdot ovat väärin</summary><ul>
-      ${(ok ? q.choices.filter((c) => !c.ok) : others).map((c) => `<li><span class="o-t">${md(c.t)}</span><span class="o-w">${md(c.why)}</span></li>`).join('')}
+      ${(ok ? q.choices.filter((c) => !c.ok) : others).map((c) => `<li><span class="o-t">${md(c.t)}</span><span class="o-w">${md(c.why, T)}</span></li>`).join('')}
     </ul></details>` : ''}
     <button class="link small" id="report">Ilmoita virheellinen kysymys</button>
   </section>`;
@@ -383,14 +385,15 @@ function viewPlay() {
   const meta = `<div class="qmeta"><span class="pill">${esc(topicName(item.topic))}</span><span class="pill lvl">Vaikeus ${item.level}</span>${q.gen ? '<span class="pill gen">laskettu</span>' : ''}</div>`;
   const enter = s.shown !== s.i;
   s.shown = s.i;
+  const seen = new Set(); // kukin käsite linkitetään kerran näkymässä
   const body = `<article class="question ${enter ? 'enter' : ''}">
     ${meta}
-    <div class="prompt">${md(q.prompt)}</div>
+    <div class="prompt">${md(q.prompt, { terms: seen })}</div>
     ${q.diagram ? renderDiagram(q.diagram) : ''}
     ${q.plot ? renderPlot(q.plot) : ''}
     ${hideChoices ? `<div class="calcfirst"><p>Laske ensin itse. Vaihtoehdot ovat piilossa.</p><button class="btn primary" id="reveal">Näytä vaihtoehdot <kbd>↵</kbd></button></div>`
       : `<div class="choices">${choices}</div>`}
-    ${s.state === 'feedback' ? feedbackHtml(item, s.chosen, s.verdict) : ''}
+    ${s.state === 'feedback' ? feedbackHtml(item, s.chosen, s.verdict, seen) : ''}
   </article>`;
   const footer = isExam
     ? `<footer class="actionbar"><button class="btn" id="prev" ${s.i === 0 ? 'disabled' : ''}>Edellinen</button>
@@ -451,7 +454,7 @@ function reviewList(results) {
     return `<li><details><summary>${md(snippet(q.prompt))}</summary>
       ${q.diagram ? renderDiagram(q.diagram) : ''}${q.plot ? renderPlot(q.plot) : ''}
       ${r.choice ? `<p class="why-chosen"><b>Vastasit:</b> ${md(r.choice.t)} – ${md(r.choice.why)}</p>` : '<p class="why-chosen"><b>Jäi vastaamatta.</b></p>'}
-      <p><b>Oikein:</b> ${md(correct.t)}</p><p>${md(q.explain)}</p>${q.ref ? `<p class="ref">📖 ${md(q.ref)}</p>` : ''}
+      <p><b>Oikein:</b> ${md(correct.t)}</p><p>${md(q.explain, { terms: new Set() })}</p>${q.ref ? `<p class="ref">📖 ${md(q.ref)}</p>` : ''}
     </details></li>`;
   }).join('')}</ol>`;
 }
@@ -531,11 +534,66 @@ function viewMastery() {
     ${errs.length ? `<ol class="errs">${errs.map(([, e]) => `<li><span>${md(e.label || 'Muu virhe')}</span><b>${e.n}</b></li>`).join('')}</ol>` : '<p class="muted">Ei vielä virheitä kirjattuna.</p>'}
   </section>
   ${c.exams.length ? `<section class="card"><div class="card-head"><h2>Koeharjoitukset</h2></div><ul class="exams">${c.exams.slice(-5).reverse().map((x) => `<li>${new Date(x.date).toLocaleDateString('fi-FI')} – <b>${x.right}/${x.total}</b> (${Math.round(x.seconds / 60)} min)</li>`).join('')}</ul></section>` : ''}
+  ${hasGlossary() ? `<a class="tile wide-tile" href="#/glossary"><b>Käsitteet</b><span>${allTerms().length} käsitettä selityksineen. Käsitteitä voi klikata myös kysymyksissä.</span></a>` : ''}
   ${nav('mastery')}`;
 }
 function bindMastery() {
   document.querySelectorAll('[data-practice]').forEach((b) => b.addEventListener('click', () => startPractice(b.dataset.practice)));
 }
+
+// ---------- käsitteet ----------
+function termBody(t, showEn = true) {
+  return `${t.en && showEn ? `<p class="term-en">${esc(t.en)}</p>` : ''}<div class="term-def">${md(t.def)}</div>${t.ref ? `<p class="ref">📖 ${md(t.ref)}</p>` : ''}`;
+}
+function viewGlossary() {
+  const terms = allTerms();
+  return `
+  <header class="top slim"><h1>Käsitteet</h1><p class="muted">${esc(ctx.data.code)} · ${terms.length} käsitettä</p></header>
+  <input class="search" id="gsearch" type="search" placeholder="Hae käsitettä…" aria-label="Hae käsitettä" autocomplete="off">
+  <div class="glossary" id="glist">${terms.map((t) => `<details class="gterm" data-key="${esc(`${t.term} ${t.en || ''}`.toLowerCase())}">
+    <summary><b>${esc(t.term)}</b>${t.en ? ` <span class="muted">(${esc(t.en)})</span>` : ''}</summary>
+    <div class="gbody">${termBody(t, false)}${t.topic ? `<button class="btn small" data-practice="${esc(t.topic)}">Harjoittele aihetta</button>` : ''}</div>
+  </details>`).join('')}</div>
+  ${nav('mastery')}`;
+}
+function bindGlossary() {
+  const inp = document.getElementById('gsearch');
+  inp.addEventListener('input', () => {
+    const q = inp.value.trim().toLowerCase();
+    document.querySelectorAll('.gterm').forEach((d) => { d.hidden = q && !d.dataset.key.includes(q); });
+  });
+  document.querySelectorAll('[data-practice]').forEach((b) => b.addEventListener('click', () => startPractice(b.dataset.practice)));
+}
+
+// Klikattu käsite avautuu alapaneeliin pelin päälle (pelitilanne säilyy).
+function closeTerm() {
+  document.querySelector('.sheet-backdrop')?.remove();
+}
+function openTerm(id) {
+  const t = getTerm(id);
+  if (!t) return;
+  closeTerm();
+  const wrap = document.createElement('div');
+  wrap.className = 'sheet-backdrop';
+  wrap.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h2 id="sheet-title">${esc(t.term)}</h2>
+    ${termBody(t)}
+    <div class="actions left"><button class="btn primary" id="sheet-close">Selvä</button>${t.topic && !session ? `<button class="btn" id="sheet-practice">Harjoittele aihetta</button>` : ''}</div>
+  </div>`;
+  wrap.addEventListener('click', (e) => { if (e.target === wrap) closeTerm(); });
+  document.body.appendChild(wrap);
+  wrap.querySelector('#sheet-close').onclick = closeTerm;
+  wrap.querySelector('#sheet-practice')?.addEventListener('click', () => { closeTerm(); startPractice(t.topic); });
+  wrap.querySelector('#sheet-close').focus();
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('.term');
+  if (!b) return;
+  e.preventDefault();
+  e.stopPropagation();
+  openTerm(b.dataset.term);
+}, true);
 
 function viewSettings() {
   const st = store.load();
@@ -596,6 +654,7 @@ const VIEWS = {
   result: [viewResult, bindResult],
   mastery: [viewMastery, bindMastery],
   settings: [viewSettings, bindSettings],
+  glossary: [viewGlossary, bindGlossary],
 };
 function render() {
   const route = (location.hash.replace(/^#\//, '') || 'home').split('?')[0];
@@ -610,6 +669,10 @@ function render() {
 
 // Näppäimistö: 1–4 valitsee, Enter jatkaa
 document.addEventListener('keydown', (e) => {
+  if (document.querySelector('.sheet-backdrop')) {
+    if (e.key === 'Escape') { e.preventDefault(); closeTerm(); }
+    return; // käsitepaneelin ollessa auki pelinäppäimet eivät toimi
+  }
   if (!session || $app.dataset.view !== 'play' || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
   const s = session;
@@ -629,6 +692,7 @@ document.addEventListener('keydown', (e) => {
 async function switchCourse(id) {
   const entry = index.courses.find((c) => c.id === id) || index.courses[0];
   ctx = await E.loadCourse(entry);
+  setGlossary(ctx.data.glossary);
   store.load().settings.course = ctx.id;
   store.save();
 }

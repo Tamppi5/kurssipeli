@@ -311,6 +311,31 @@ details.others .o-w { display: block; color: var(--muted); font-size: 16px; }
 .reports { padding-left: 18px; margin: 0 0 6px; font-size: 15px; }
 .card.danger { border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
 
+/* ---------- käsitteet ---------- */
+.term {
+  font: inherit; color: inherit; background: none; border: 0; padding: 0 1px; margin: 0;
+  text-decoration: underline dotted var(--accent); text-decoration-thickness: 2px; text-underline-offset: 3px;
+  cursor: help; border-radius: 4px; display: inline; min-height: 0;
+}
+.term:hover, .term:focus-visible { background: var(--accent-soft); outline: none; }
+.sheet-backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .35); display: flex; align-items: flex-end; justify-content: center; animation: fadein .15s ease-out; }
+.sheet {
+  width: 100%; max-width: 640px; max-height: 80dvh; overflow-y: auto; background: var(--card); color: var(--ink);
+  border-radius: 20px 20px 0 0; padding: 10px 20px calc(20px + env(safe-area-inset-bottom)); box-shadow: 0 -8px 30px rgba(0, 0, 0, .2);
+  animation: sheetup .22s cubic-bezier(.2, .8, .2, 1);
+}
+.sheet-grip { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 12px; }
+.sheet h2 { font-size: 24px; }
+.term-en { margin: 2px 0 10px; color: var(--muted); font-style: italic; }
+.term-def { font-size: 17px; line-height: 1.55; overflow-x: auto; }
+.search { width: 100%; min-height: 48px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); padding: 10px 14px; font-size: 17px; margin: 4px 0 12px; }
+.glossary .gterm { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 0 14px; margin: 8px 0; }
+.glossary .gterm summary { font-weight: 600; }
+.glossary .gbody { padding-bottom: 12px; overflow-x: auto; }
+.wide-tile { margin: 12px 0; text-decoration: none; color: inherit; }
+@keyframes sheetup { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+
 /* ---------- ilmoitukset ---------- */
 .toast {
   position: fixed; left: 50%; bottom: calc(var(--tabbar-h) + 20px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px);
