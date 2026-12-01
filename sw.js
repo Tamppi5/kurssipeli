@@ -1,6 +1,6 @@
 // GENEROITU: node tools/build-sw.mjs – älä muokkaa käsin.
 // Välimuisti ensin: kaikki tiedostot tallennetaan asennuksessa, joten peli toimii lentokonetilassa.
-const VERSION = '6d4209bfc9ed';
+const VERSION = 'f1bf587d9c27';
 const CACHE = 'kurssipeli-' + VERSION;
 const ASSETS = [
   "./",
@@ -16,6 +16,7 @@ const ASSETS = [
   "lib/learning.js",
   "lib/mathtext.js",
   "lib/plot.js",
+  "lib/refs.js",
   "lib/render-esc.js",
   "lib/render.js",
   "lib/rng.js",

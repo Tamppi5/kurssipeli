@@ -7,6 +7,7 @@ import * as L from './lib/learning.js';
 import * as E from './lib/engine.js';
 import { makeRng, randomSeed } from './lib/rng.js';
 import { setGlossary, getTerm, allTerms, hasGlossary } from './lib/glossary.js';
+import { setRefs, getRef, allRefs, hasRefs, refLabel, SECTION_PREFIX } from './lib/refs.js';
 import * as FC from './lib/forecast.js';
 import { renderForecastChart } from './lib/forecast-chart.js';
 
@@ -430,7 +431,7 @@ function viewPlay() {
       else cls += ' dim';
     }
     if (isExam && examChosen === i) cls += ' selected';
-    return `<button class="${cls}" data-choice="${i}" ${s.state === 'feedback' ? 'disabled' : ''}><span class="key">${i + 1}</span><span class="ct">${md(c.t)}</span></button>`;
+    return `<button class="${cls}" data-choice="${i}" ${s.state === 'feedback' ? 'disabled' : ''}><span class="key">${i + 1}</span><span class="ct">${md(c.t, { refs: false })}</span></button>`;
   }).join('');
   const header = `<header class="playbar">
     <button class="icon" id="quit" aria-label="Lopeta">✕</button>
@@ -594,6 +595,7 @@ function viewMastery() {
   </section>
   ${c.exams.length ? `<section class="card"><div class="card-head"><h2>Koeharjoitukset</h2></div><ul class="exams">${c.exams.slice(-5).reverse().map((x) => `<li>${new Date(x.date).toLocaleDateString('fi-FI')} – <b>${x.right}/${x.total}</b> (${Math.round(x.seconds / 60)} min)</li>`).join('')}</ul></section>` : ''}
   ${hasGlossary() ? `<a class="tile wide-tile" href="#/glossary"><b>Käsitteet</b><span>${allTerms().length} käsitettä selityksineen. Käsitteitä voi klikata myös kysymyksissä.</span></a>` : ''}
+  ${hasRefs() ? `<a class="tile wide-tile" href="#/refs"><b>Lauseet ja luvut</b><span>${allRefs().length} monisteen kohtaa tiivistelmineen ja sivunumeroineen. Viittauksia voi klikata myös kysymyksissä.</span></a>` : ''}
   ${nav('mastery')}`;
 }
 function bindMastery() {
@@ -647,12 +649,71 @@ function openTerm(id) {
   wrap.querySelector('#sheet-close').focus();
 }
 document.addEventListener('click', (e) => {
-  const b = e.target.closest?.('.term');
+  const b = e.target.closest?.('.term, .xref');
   if (!b) return;
   e.preventDefault();
   e.stopPropagation();
-  openTerm(b.dataset.term);
+  if (b.classList.contains('xref')) openRef(b.dataset.ref); else openTerm(b.dataset.term);
 }, true);
+
+// ---------- lähdeviittaukset (lauseet, esimerkit, luvut) ----------
+const refSource = () => ctx.data.sourceShort || 'Moniste';
+const refPage = (r) => (r.page ? `📖 ${esc(refSource())}, s. ${r.page}` : '');
+function refBody(r, showEn = true) {
+  return `${r.en && showEn ? `<p class="term-en">${esc(r.en)}</p>` : ''}${r.text ? `<div class="term-def">${md(r.text, { terms: new Set(), refs: false })}</div>` : ''}<p class="ref">${refPage(r)}</p>`;
+}
+function openRef(id) {
+  const r = getRef(id);
+  if (!r) return;
+  closeTerm();
+  const wrap = document.createElement('div');
+  wrap.className = 'sheet-backdrop';
+  wrap.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <p class="ref-kind">${esc(refLabel({ id, ...r }))}</p>
+    <h2 id="sheet-title">${esc(r.title)}</h2>
+    ${refBody(r)}
+    <div class="actions left"><button class="btn primary" id="sheet-close">Selvä</button>${!session ? `<a class="btn" href="#/refs${r.topic ? `/${esc(r.topic)}` : ''}" id="sheet-all">Aiheen lauseet</a>` : ''}</div>
+  </div>`;
+  wrap.addEventListener('click', (e) => { if (e.target === wrap) closeTerm(); });
+  document.body.appendChild(wrap);
+  wrap.querySelector('#sheet-close').onclick = closeTerm;
+  wrap.querySelector('#sheet-all')?.addEventListener('click', closeTerm);
+  wrap.querySelector('#sheet-close').focus();
+}
+const refItem = (r) => `<details class="gterm" data-key="${esc(`${refLabel(r)} ${r.title} ${r.en || ''} ${(r.text || '').replace(/\$[^$]*\$/g, ' ')}`.toLowerCase())}" id="ref-${esc(r.id.replace(SECTION_PREFIX, 's'))}">
+    <summary><span class="ref-num">${esc(r.id.replace(SECTION_PREFIX, ''))}</span> <b>${esc(r.title)}</b> <span class="muted small">${esc(r.kind.toLowerCase())}${r.page ? `, s. ${r.page}` : ''}</span></summary>
+    <div class="gbody">${refBody(r)}</div>
+  </details>`;
+function viewRefs(topicId) {
+  const all = allRefs();
+  const topic = ctx.topics.find((t) => t.id === topicId);
+  const list = topic ? all.filter((r) => r.topic === topic.id) : all;
+  const chapters = [];
+  for (const r of list) {
+    const ch = r.id.replace(SECTION_PREFIX, '').split('.')[0];
+    if (!chapters.length || chapters[chapters.length - 1].ch !== ch) chapters.push({ ch, items: [] });
+    chapters[chapters.length - 1].items.push(r);
+  }
+  return `
+  <header class="top slim">${topic ? `<a class="back" href="#/review/${esc(topic.id)}">‹ ${esc(topic.name)}</a>` : ''}<h1>Lauseet ja luvut</h1><p class="muted">${esc(ctx.data.source || '')} · ${list.length} kohtaa${topic ? ` · <a href="#/refs">näytä kaikki</a>` : ''}</p></header>
+  <input class="search" id="gsearch" type="search" placeholder="Hae numerolla tai nimellä, esim. 9.7 tai harvennus…" aria-label="Hae lausetta" autocomplete="off">
+  <p class="muted small">Pelin tekstien viittaukset, kuten Lause 9.7, ovat klikattavia. Tässä ovat kaikki pelissä viitatut kohdat sivunumeroineen.</p>
+  <div class="glossary" id="glist">${chapters.map((c) => `<h2 class="section ref-ch" data-ch="${esc(c.ch)}">Luku ${esc(c.ch)}${ctx.topics.find((t) => t.id === c.items[0].topic) ? ` · ${esc(ctx.topics.find((t) => t.id === c.items[0].topic).name)}` : ''}</h2>${c.items.map(refItem).join('')}`).join('')}</div>
+  ${nav('mastery')}`;
+}
+function bindRefs() {
+  const inp = document.getElementById('gsearch');
+  inp.addEventListener('input', () => {
+    const q = inp.value.trim().toLowerCase().replace(',', '.');
+    document.querySelectorAll('#glist .gterm').forEach((d) => { d.hidden = q && !d.dataset.key.includes(q); });
+    document.querySelectorAll('#glist .ref-ch').forEach((h) => {
+      let n = h.nextElementSibling, any = false;
+      while (n && n.classList.contains('gterm')) { if (!n.hidden) any = true; n = n.nextElementSibling; }
+      h.hidden = !any;
+    });
+  });
+}
 
 function viewSettings() {
   const st = store.load();
@@ -714,6 +775,7 @@ const VIEWS = {
   mastery: [viewMastery, bindMastery],
   settings: [viewSettings, bindSettings],
   glossary: [viewGlossary, bindGlossary],
+  refs: [viewRefs, bindRefs],
   forecast: [viewForecast, bindForecast],
   review: [viewReview, bindReview],
 };
@@ -814,6 +876,7 @@ function viewReview(topicId) {
   const seen = new Set();
   const T = { terms: seen };
   const ex = rv.example;
+  const topicRefs = allRefs().filter((r) => r.topic === t.id && r.kind !== 'Luku' && r.text);
   return `
   <header class="top slim"><a class="back" href="#/map">‹ Kartta</a><h1>${esc(t.name)}</h1><p class="muted">${esc(t.ref || '')} · kertaus</p></header>
   ${rv.summary?.length ? `<section class="card review"><div class="card-head"><h2>Tiivistelmä</h2></div><ul class="rv-list">${rv.summary.map((s) => `<li>${md(s, T)}</li>`).join('')}</ul></section>` : ''}
@@ -834,6 +897,8 @@ function viewReview(topicId) {
       <p class="muted small" id="selfMsg">${selfCheckMsg(t.id)}</p>
     </div>
   </section>` : ''}
+  ${topicRefs.length ? `<section class="card review"><div class="card-head"><h2>Aiheen lauseet</h2><a class="muted small" href="#/refs/${esc(t.id)}">kaikki sivunumeroineen ›</a></div>
+    <ul class="ref-list">${topicRefs.map((r) => `<li><button type="button" class="xref" data-ref="${esc(r.id)}">${esc(refLabel(r))}</button> ${esc(r.title)}${r.page ? ` <span class="muted small">s. ${r.page}</span>` : ''}</li>`).join('')}</ul></section>` : ''}
   <div class="actions"><button class="btn primary" data-practice="${esc(t.id)}">Harjoittele aihetta</button><a class="btn" href="#/map">Takaisin karttaan</a></div>
   ${nav('map')}`;
 }
@@ -888,6 +953,7 @@ async function switchCourse(id) {
   const entry = index.courses.find((c) => c.id === id) || index.courses[0];
   ctx = await E.loadCourse(entry);
   setGlossary(ctx.data.glossary);
+  setRefs(ctx.data.refs);
   store.load().settings.course = ctx.id;
   store.save();
 }

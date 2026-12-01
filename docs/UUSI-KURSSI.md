@@ -49,6 +49,8 @@ Claude lukee tämän tiedoston ja projektin `CLAUDE.md`:n automaattisesti, joten
 
    Vartalo kattaa taivutusmuodot: esimerkiksi `"tasapainojakaum"` linkittää sanat *tasapainojakauma*, *tasapainojakauman* ja *tasapainojakaumaa*. Vältä vartaloita, jotka osuvat arkisiin sanoihin. Tarvittaessa käsitteen voi merkitä käsin: `[[tunniste]]` tai `[[tunniste|näkyvä teksti]]`. Validaattori varoittaa käsitteistä, jotka eivät linkity mihinkään.
 
+   **Lähdeviittaukset** (`refs`, valinnainen): kun pakan teksteissä viitataan lähteeseen ("Lause 9.7", "Lauseet 9.7 ja 9.9", "Esimerkki 12.9", "Luku 8.2"), kirjoita jokaisesta viitatusta kohdasta oma lyhyt tiivistelmä omin sanoin ja sivunumero: `"9.7": {"kind": "Lause", "title": "...", "en": "...", "text": "...", "page": 92, "topic": "t9"}`, luvuille `"§8.2": {"kind": "Luku", "title": "...", "page": 78}`. Viittaukset muuttuvat klikattaviksi automaattisesti, ja kertaussivulle tulee aiheen lauseet. Aja validaattori: se listaa viittaukset, joilta tiivistelmä puuttuu. Älä kopioi lähteen tekstiä sanatarkasti, koska sivusto on julkinen. Kirjan lyhyt nimi sivunumeron edessä tulee kentästä `sourceShort` (esim. "Moniste" tai "Kirja").
+
 8. **Tenttiennuste** (`exam`): kirjoita tentin maksimipisteet (`maxPoints`), arvosanojen 1–5 alarajat (`grades`) sekä aiheiden painot (`weights`). Painot ovat vaiheen 4 tenttianalyysistä saadut keskimääräiset pisteet aihetta kohden, ja niiden summa on `maxPoints`. Kirjaa painojen peruste kenttään `basis`. Jos arvosanarajat eivät ole tiedossa, käytä oletusta 50/60/70/80/90 % ja kerro siitä kentässä `gradesNote`, jolloin käyttäjä voi muuttaa rajat pelissä.
 
 9. **Kertaussivut** (`topics[].review`): jokaiselle aiheelle MAFYn tyyliin:

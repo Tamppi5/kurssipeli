@@ -7,12 +7,14 @@
 //  - väärillä vaihtoehdoilla on selitys (why), oikealla perustelu (explain) ja viite (ref)
 //  - kaavio- ja kuvaajakenttien rakenne
 //  - generaattorit on rekisteröity generators/<kurssi>.js -tiedostossa
+//  - lähdeviittaukset (refs): rakenne, ja mitkä tekstien viittaukset ("Lause 9.7") jäävät ilman tiivistelmää
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import katex from '../vendor/katex/katex.mjs';
 import { splitMath, dollarCount, KATEX_OPTIONS } from '../lib/mathtext.js';
 import { setGlossary, linkTerms } from '../lib/glossary.js';
+import { setRefs, linkRefs, SECTION_PREFIX } from '../lib/refs.js';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const errors = [];
@@ -110,6 +112,44 @@ for (const c of index.courses) {
   }
   const unused = [...used].filter(([, n]) => n === 0).map(([id]) => id);
   if (unused.length) warnings.push(`${c.id}: ${unused.length} käsitettä ei linkity pakan teksteissä (näkyvät silti Käsitteet-listassa): ${unused.join(', ')}`);
+
+  // lähdeviittaukset (refs)
+  if (course.refs) {
+    for (const [id, r] of Object.entries(course.refs)) {
+      const w = `${c.id}/refs/${id}`;
+      if (!new RegExp(`^${SECTION_PREFIX}?\\d+\\.\\d+$`).test(id)) err(`${w}: avain on muotoa "9.7" tai "${SECTION_PREFIX}8.2"`);
+      if (!r.kind || !r.title) err(`${w}: kind ja title ovat pakollisia`);
+      if (id.startsWith(SECTION_PREFIX) !== (r.kind === 'Luku')) err(`${w}: luvun avain alkaa merkillä ${SECTION_PREFIX} ja kind on "Luku"`);
+      if (r.page !== undefined && !(Number.isInteger(r.page) && r.page > 0)) err(`${w}: page on positiivinen kokonaisluku`);
+      if (r.topic && !topics.has(r.topic)) err(`${w}: aihetta ${r.topic} ei ole`);
+      checkText(r.text, `${w} text`);
+    }
+    setRefs(course.refs);
+    const texts = [];
+    for (const q of course.questions || []) texts.push(q.prompt, q.explain, q.ref, ...(q.choices || []).map((x) => x.why));
+    for (const e of Object.values(gl)) texts.push(e.def, e.ref);
+    for (const t of course.topics || []) {
+      const rv = t.review || {};
+      texts.push(...(rv.summary || []), ...(rv.strategies || []).flatMap((x) => x.steps || []));
+      if (rv.example) texts.push(rv.example.prompt, rv.example.answer, ...(rv.example.steps || []));
+    }
+    const gsrc = path.join(root, 'generators', `${c.id}.js`);
+    if (existsSync(gsrc)) texts.push(readFileSync(gsrc, 'utf8'));
+    const missing = new Set();
+    const WORDS = /(?<![\p{L}\d])(Laus\p{L}*|Lemm\p{L}*|Esimerk\p{L}*|Lu[kv]u\p{L}*)\s+(\d+\.\d+(?:\s*(?:,|ja|tai|–|-)\s*\d+\.\d+)*)/gu;
+    for (const t of texts) {
+      for (const seg of splitMath(String(t || ''))) {
+        if (seg.type !== 'text') continue;
+        for (const m of seg.value.matchAll(WORDS)) {
+          const pre = /^Lu[kv]u/u.test(m[1]) ? SECTION_PREFIX : '';
+          for (const n of m[2].match(/\d+\.\d+/g)) if (!course.refs[pre + n]) missing.add(`${m[1].startsWith('Lu') ? 'Luku' : m[1]} ${n}`);
+        }
+      }
+    }
+    if (missing.size) warnings.push(`${c.id}: ${missing.size} viittausta ilman refs-tiivistelmää (näkyvät tekstinä): ${[...missing].join(', ')}`);
+    // varmistus: linkitys tuottaa painikkeen
+    if (!linkRefs('Lause ' + Object.keys(course.refs).find((k) => !k.startsWith(SECTION_PREFIX))).includes('data-ref')) err(`${c.id}: viittausten linkitys ei toimi`);
+  }
 
   // tentin rakenne (tenttiennuste)
   if (course.exam) {

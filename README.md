@@ -174,6 +174,7 @@ Paketin muoto:
 ```
 
 * `glossary` (valinnainen, suositeltava): klikattavat käsitteet muodossa `"tunniste": {"term", "en", "def", "ref", "topic", "stems"}`. Teksteissä sana linkittyy, kun se alkaa jollakin `stems`-vartalolla (esim. `"tasapainojakaum"`), tai käsin merkinnällä `[[tunniste]]` / `[[tunniste|teksti]]`. Klikkaus avaa selityksen alapaneeliin, ja kaikki käsitteet ovat listana näkymässä *Osaaminen → Käsitteet*.
+* `refs` (valinnainen): lähteen lauseet, esimerkit ja luvut, avaimena numero (`"9.7"`) tai luvuilla `"§8.2"`: `{"kind", "title", "en", "text", "page", "topic"}`. Teksteissä "Lause 9.7", "Lauseet 9.7 ja 9.9", "Luku 8.2" ja niiden taivutusmuodot linkittyvät automaattisesti alapaneeliin, jossa on tiivistelmä ja sivunumero. Kaikki kohdat ovat listana näkymässä *Osaaminen → Lauseet ja luvut*, ja kertaussivulla on aiheen lauseet. `sourceShort` antaa sivunumeron eteen lähteen lyhyen nimen.
 * `exam` (valinnainen, suositeltava): `{"maxPoints": 24, "grades": [12, 14.4, 16.8, 19.2, 21.6], "weights": {"t1": 6, ...}, "basis": "…", "gradesNote": "…"}`. Painojen summa on `maxPoints`.
 * `topics[].review` (valinnainen): `{"summary": [...], "strategies": [{"title", "steps": [...]}], "example": {"source", "prompt", "steps": [...], "answer", "diagram"}}`.
 * `level` on 1–5. Jos pakan suurin taso on 3, se tulkitaan vanhaksi 1–3-asteikoksi (voit pakottaa kentällä `"levelScale": 3` tai `5`).
