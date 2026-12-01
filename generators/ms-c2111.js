@@ -1876,6 +1876,100 @@ const halfLife = withRetry((rng, level) => {
 });
 
 // ============================================================
+// Ising-malli (Esimerkki 12.9, harjoitus 12.1)
+// ============================================================
+const BETAS = [F(1, 4), F(1, 2), F(1)];
+const ising = withRetry((rng, level) => {
+  const R = level <= 2 ? 3 : 4, C = R;
+  const grid = Array.from({ length: R }, () => Array.from({ length: C }, () => (rng.chance(0.55) ? 1 : -1)));
+  const r = rng.int(0, R - 1), c = rng.int(0, C - 1);
+  const nb = [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]].filter(([i, j]) => i >= 0 && j >= 0 && i < R && j < C);
+  const S = nb.reduce((s, [i, j]) => s + grid[i][j], 0);
+  const sv = grid[r][c];
+  const beta = rng.pick(BETAS);
+  const k = beta.mul(-2 * sv * S); // eksponentti: π(σ_v)/π(σ) = e^{k}
+  const plot = { type: 'spins', grid, mark: [r, c] };
+  const intro = `Ising-malli ${R}×${C}-ruudukolla: naapurit ovat vaaka- ja pystysuuntaiset viereiset solmut (reunoilla naapureita on vähemmän). Kuvassa on konfiguraatio $\\sigma$, ja kultareunainen solmu on $v$.`;
+  const ref = 'Esimerkki 12.9, Lause 12.7';
+  if (level === 1) {
+    const plus = nb.filter(([i, j]) => grid[i][j] > 0).length;
+    const all = grid.flat().reduce((a, b) => a + b, 0);
+    const iv = (v, why, tag) => ({ v, k: 'I' + v, t: `$${v}$`, why, tag });
+    const choices = buildChoices(rng, iv(S), [
+      iv(plus, 'Laskit vain $+$-spinien määrän. Summassa $-1$-spinit vähentävät.', 'misread'),
+      iv(S + sv, 'Laskit mukaan solmun $v$ oman spinin. Summa on vain naapureiden yli.', 'misread'),
+      iv(all, 'Laskit koko ruudukon spinien summan. Vain $v$:n naapurit vaikuttavat.', 'misread'),
+      iv(-S, 'Etumerkki väärin.', 'sign'),
+      iv(nb.length, 'Laskit naapureiden määrän etkä niiden spinien summaa.', 'misread'),
+    ], 'any');
+    return question({
+      topic: 't11', level, calcFirst: true,
+      prompt: `${intro} Laske naapurispinien summa $\\sum_{x\\sim v}\\sigma(x)$.`,
+      choices,
+      explain: `Solmulla $v$ on ${nb.length} naapuria, ja niiden spinien summa on $${S}$. Ising-mallissa vain naapurit vaikuttavat yhden spinin kääntämiseen (Esimerkki 12.9).`,
+      ref, plot, kind: 'any',
+    });
+  }
+  if (level === 2) {
+    need(S !== 0, 'S0');
+    const ex = (q) => `e^{${q.isZero() ? '0' : fr(q)}}`;
+    const choices = buildChoices(rng, { t: `$${ex(k)}$` }, [
+      { t: `$${ex(k.neg())}$`, why: 'Etumerkki väärin: suhde on $e^{\\beta(H(\\sigma)-H(\\sigma_v))}=e^{-2\\beta\\sigma(v)\\sum_{x\\sim v}\\sigma(x)}$.', tag: 'sign' },
+      { t: `$${ex(k.div(2))}$`, why: 'Kerroin 2 unohtui: spinin kääntö muuttaa jokaisen naapurisidoksen tuloa $\\pm1\\to\\mp1$, eli muutos on 2.', tag: 'missing-factor' },
+      { t: `$${ex(beta.mul(-2 * sv * (S + sv)))}$`, why: 'Laskit solmun oman spinin mukaan naapurisummaan.', tag: 'misread' },
+      { t: `$${ex(F(-2 * sv * S))}$`, why: 'Unohdit käänteislämpötilan $\\beta$.', tag: 'missing-factor' },
+    ], 'any');
+    return question({
+      topic: 't11', level, calcFirst: true,
+      prompt: `${intro} Käänteislämpötila on $\\beta=${fr(beta)}$. Olkoon $\\sigma_v$ konfiguraatio, jossa solmun $v$ spin on käännetty. Laske $\\pi(\\sigma_v)/\\pi(\\sigma)$.`,
+      choices,
+      explain: `Esimerkki 12.9: $\\frac{\\pi(\\sigma_v)}{\\pi(\\sigma)}=\\exp\\big(-2\\beta\\,\\sigma(v)\\sum_{x\\sim v}\\sigma(x)\\big)$. Tässä $\\sigma(v)=${sv}$ ja $\\sum_{x\\sim v}\\sigma(x)=${S}$, joten suhde on $${ex(k)}$. Normitusvakio $Z_\\beta$ supistuu pois.`,
+      ref, plot, kind: 'any',
+    });
+  }
+  const kn = k.toNumber();
+  const alpha = Math.min(1, Math.exp(kn));
+  if (level === 3) need(kn < 0, 'neg');
+  if (level === 4) need(kn > 0 || rng.chance(0.3), 'mix');
+  const dopt3 = (v, why, tag) => ({ v, t: `$${dec(v)}$`, why, tag });
+  if (level <= 4) {
+    const choices = buildChoices(rng, dopt3(alpha), [
+      dopt3(Math.min(1, Math.exp(-kn)), kn < 0 ? 'Etumerkki väärin: kääntö kasvattaa energiaa, joten hyväksyntä on alle 1.' : 'Etumerkki väärin: tämä kääntö pienentää energiaa, joten se hyväksytään aina.', 'sign'),
+      dopt3(Math.min(1, Math.exp(kn / 2)), 'Kerroin 2 unohtui eksponentista.', 'missing-factor'),
+      dopt3(1 - alpha, 'Laskit hylkäämistodennäköisyyden.', 'complement'),
+      dopt3(Math.exp(-Math.abs(kn)), kn > 0 ? 'Oletit, että jokainen kääntö hyväksytään vain osittain. Kun $\\pi(\\sigma_v)\\ge\\pi(\\sigma)$, hyväksyntä on 1.' : 'Tämä on sama kuin oikea arvo.', 'misread'),
+      dopt3(Math.min(1, Math.exp(kn)) / (R * C), 'Kerroit ehdotustodennäköisyydellä $1/|V|$. Kysytty on hyväksymistodennäköisyys, ei siirtymätodennäköisyys.', 'misread'),
+    ], 'prob');
+    return question({
+      topic: 't11', level, calcFirst: true,
+      prompt: `${intro} Käänteislämpötila on $\\beta=${fr(beta)}$. Metropolis-ketju ehdottaa solmun $v$ spinin kääntämistä. Mikä on hyväksymistodennäköisyys $\\alpha(\\sigma,\\sigma_v)$?`,
+      choices,
+      explain: `Lause 12.7: $\\alpha(\\sigma,\\sigma_v)=\\min\\{\\pi(\\sigma_v)/\\pi(\\sigma),1\\}$, ja Esimerkin 12.9 mukaan suhde on $e^{-2\\beta\\sigma(v)\\sum_{x\\sim v}\\sigma(x)}=e^{${fr(k)}}$. Siis $\\alpha=${kn >= 0 ? '1' : `e^{${fr(k)}}\\approx${dec(alpha)}`}$.${kn >= 0 ? ' Kääntö ei kasvata energiaa, joten se hyväksytään aina.' : ''}`,
+      ref, plot, kind: 'prob',
+      oracle: { type: 'isingP', grid, mark: [r, c], beta: beta.toNumber(), nV: 1 },
+    });
+  }
+  // level 5: siirtymätodennäköisyys P(σ, σ_v) = α / |V|
+  const nV = R * C;
+  const val = alpha / nV;
+  const d4 = (v, why, tag) => ({ v, k: 'D' + dec(v, 4), t: `$${dec(v, 4)}$`, why, tag });
+  const choices = buildChoices(rng, d4(val), [
+    d4(alpha, 'Unohdit ehdotustodennäköisyyden: solmu $v$ valitaan todennäköisyydellä $1/|V|$.', 'forgot-proposal'),
+    d4(1 / nV, 'Unohdit hyväksymistodennäköisyyden: $P(\\sigma,\\sigma_v)=p(\\sigma,\\sigma_v)\\,\\alpha(\\sigma,\\sigma_v)$.', 'missing-factor'),
+    d4(alpha / nb.length, 'Jaoit naapureiden määrällä. Solmu valitaan tasaisesti kaikista $|V|$ solmusta.', 'wrong-denominator'),
+    d4(Math.min(1, Math.exp(-kn)) / nV, 'Hyväksymissuhteen etumerkki väärin.', 'sign'),
+  ], 'prob');
+  return question({
+    topic: 't11', level, calcFirst: true,
+    prompt: `${intro} Käänteislämpötila on $\\beta=${fr(beta)}$. Ehdotus valitsee solmun tasaisesti kaikista ${nV} solmusta ja kääntää sen spinin. Laske Metropolis-ketjun siirtymätodennäköisyys $P(\\sigma,\\sigma_v)$.`,
+    choices,
+    explain: `Lauseen 12.7 ehdotus on $p(\\sigma,\\sigma_v)=1/|V|=1/${nV}$ (koska $|A|=2$), ja kaavan (12.3) mukaan $P(\\sigma,\\sigma_v)=p(\\sigma,\\sigma_v)\\,\\alpha(\\sigma,\\sigma_v)$. Tässä $\\alpha=${kn >= 0 ? '1' : `e^{${fr(k)}}`}$, joten $P\\approx${dec(val, 4)}$.`,
+    ref: 'Lause 12.7, kaava (12.3)', plot, kind: 'prob',
+    oracle: { type: 'isingP', grid, mark: [r, c], beta: beta.toNumber(), nV },
+  });
+});
+
+// ============================================================
 // Rekisteri
 // ============================================================
 export const generators = [
@@ -1901,6 +1995,7 @@ export const generators = [
   { id: 'icu-queue', topic: 't10', title: 'Teho-osaston jonomalli', generate: icuQueue },
   { id: 'branching-binom', topic: 't7', title: 'Epidemia haarautumisprosessina', generate: branchingBinom },
   { id: 'half-life', topic: 't8', title: 'Puoliintumisaika ja hajoamiset', generate: halfLife },
+  { id: 'ising', topic: 't11', title: 'Ising-malli', generate: ising },
 ];
 
 // Virhetyyppien selitteet tilastoihin

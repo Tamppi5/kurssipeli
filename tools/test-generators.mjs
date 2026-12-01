@@ -86,6 +86,19 @@ const oracles = {
   ext2: (o) => phi(o.coefs, phi(o.coefs, 0)),
   statQ: (o) => { const lam = Math.max(...o.Q.map((r, i) => -r[i])) + 1; const P = o.Q.map((r, i) => r.map((q, j) => (i === j ? 1 : 0) + q / lam)); return statIter(P)[o.x]; },
   statQc: (o) => 1 - oracles.statQ(o),
+  // Ising: koko ruudukon energia H(σ) = -Σ_{reunat} σ(x)σ(y) ennen ja jälkeen käännön (riippumaton paikallisesta kaavasta)
+  isingP: (o) => {
+    const H = (g) => {
+      let h = 0;
+      g.forEach((row, i) => row.forEach((v, j) => {
+        if (i + 1 < g.length) h -= v * g[i + 1][j];
+        if (j + 1 < row.length) h -= v * row[j + 1];
+      }));
+      return h;
+    };
+    const flipped = o.grid.map((row, i) => row.map((v, j) => (i === o.mark[0] && j === o.mark[1] ? -v : v)));
+    return Math.min(1, Math.exp(o.beta * (H(o.grid) - H(flipped)))) / o.nV;
+  },
   // jatkuva-aikaisen ketjun odotettu kulkuaika: k(x) = 1/λ(x) + Σ_y Q(x,y)/λ(x) k(y), iteroiden
   passQ: (o) => {
     const n = o.Q.length;

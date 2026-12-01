@@ -78,8 +78,9 @@ for (const c of index.courses) {
     }
     if (q.plot) {
       for (const p of Array.isArray(q.plot) ? q.plot : [q.plot]) {
-        if (!['acf', 'pacf', 'series', 'timeline'].includes(p.type)) err(`${w}: plot.type ${p.type}`);
-        if (p.type !== 'timeline' && !(Array.isArray(p.values) && p.values.every(Number.isFinite))) err(`${w}: plot.values`);
+        if (!['acf', 'pacf', 'series', 'timeline', 'spins'].includes(p.type)) err(`${w}: plot.type ${p.type}`);
+        if (p.type === 'spins' && !(Array.isArray(p.grid) && p.grid.every((r) => r.every((v) => v === 1 || v === -1)))) err(`${w}: plot.grid`);
+        if (p.type !== 'timeline' && p.type !== 'spins' &&!(Array.isArray(p.values) && p.values.every(Number.isFinite))) err(`${w}: plot.values`);
       }
     }
   }

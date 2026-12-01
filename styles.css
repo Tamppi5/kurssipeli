@@ -200,6 +200,13 @@ h2.section { margin: 28px 0 10px; }
 .plot .dot { fill: var(--ink); }
 .plot .line { fill: none; stroke: var(--accent); stroke-width: 2; }
 .plot .event { fill: var(--accent); }
+.plot .spin.up { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+.plot .spin.down { fill: var(--card); stroke: var(--muted); stroke-width: 1.5; }
+.plot .spin.mark { stroke: var(--gold); stroke-width: 4; }
+.plot .spin-t { font: 800 20px var(--sans); }
+.plot .spin-t.up { fill: var(--accent); }
+.plot .spin-t.down { fill: var(--muted); }
+.figure.plot svg:has(.spin) { max-width: 240px; margin: 0 auto; }
 .plot .tick { font: 12px var(--sans); fill: var(--muted); }
 .plot .tick.strong { font-weight: 700; fill: var(--ink); font-size: 14px; }
 .plot .axlabel { font: 12px var(--sans); fill: var(--muted); }

@@ -16,7 +16,7 @@
     {"id": "t10", "name": "Jatkuva-aikaiset ketjut", "ref": "Luvut 10–11"},
     {"id": "t11", "name": "MCMC", "ref": "Luku 12"}
   ],
-  "generators": ["mc-nstep", "mc-path", "mc-occupancy", "mc-stationary", "mc-classify", "mc-cost", "mc-passage", "mc-hitting", "gamblers-ruin", "mc-birthdeath", "mc-return", "pgf", "branching", "poisson", "poisson-variants", "ctmc", "mcmc", "matrix-classify", "mc-closed", "icu-queue", "branching-binom", "half-life"],
+  "generators": ["mc-nstep", "mc-path", "mc-occupancy", "mc-stationary", "mc-classify", "mc-cost", "mc-passage", "mc-hitting", "gamblers-ruin", "mc-birthdeath", "mc-return", "pgf", "branching", "poisson", "poisson-variants", "ctmc", "mcmc", "matrix-classify", "mc-closed", "icu-queue", "branching-binom", "half-life", "ising"],
   "questions": [
     {
       "id": "t1-01", "topic": "t1", "level": 1,
@@ -1054,6 +1054,97 @@
       ],
       "explain": "Superpositio (Lause 9.2): $n_1+n_2$ riippumatonta atomia antavat Poisson-prosessin intensiteetillä $n_1\\lambda_1+n_2\\lambda_2$. Harvennus (Lause 9.7) todennäköisyydellä $1/1200$ antaa intensiteetin $(n_1\\lambda_1+n_2\\lambda_2)/1200$.",
       "ref": "Lauseet 9.2 ja 9.7; tentti 12/2024, tehtävä 4"
+    },
+    {
+      "id": "m12-01", "topic": "t11", "level": 2,
+      "prompt": "Ising-mallissa on $|V|=100$ solmua. Lauseen 12.7 paikallinen päivitys ehdottaa yhden spinin kääntämistä. Mikä on ehdotustodennäköisyys $p(\\sigma,\\sigma_v)$ tietylle solmulle $v$?",
+      "calcFirst": true,
+      "choices": [
+        {"t": "$\\frac{1}{100}$", "ok": true, "why": ""},
+        {"t": "$\\frac12$", "ok": false, "why": "Spinillä on kaksi arvoa, mutta kääntäminen on ainoa vaihtoehto ($|A|-1=1$). Satunnaisuus on solmun valinnassa.", "tag": "misread"},
+        {"t": "$\\frac{1}{2^{100}}$", "ok": false, "why": "Tämä on yksi konfiguraatio tasajakaumasta kaikkien $2^{100}$ konfiguraation joukossa. Ehdotus muuttaa vain yhden spinin.", "tag": "misread"},
+        {"t": "$\\frac14$", "ok": false, "why": "Solmu valitaan koko verkosta, ei naapureiden joukosta.", "tag": "wrong-denominator"}
+      ],
+      "explain": "Lause 12.7: $p(f,g)=\\frac{1}{|V|(|A|-1)}$, kun $g$ saadaan muuttamalla yhtä arvoa. Ising-mallissa $|A|=2$, joten $p(\\sigma,\\sigma_v)=1/|V|=1/100$.",
+      "ref": "Lause 12.7; harjoitus 12.1(a)"
+    },
+    {
+      "id": "m12-02", "topic": "t11", "level": 2,
+      "prompt": "Miksi Lauseen 12.7 paikallinen päivitys on Metropolis-algoritmi, eli miksi hyväksymissuhteessa ei tarvita ehdotustodennäköisyyksiä?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Ehdotus on symmetrinen: $\\sigma_v$:stä palataan $\\sigma$:aan kääntämällä sama spin samalla todennäköisyydellä.", "ok": true, "why": ""},
+        {"t": "Koska tavoitejakauma on tasajakauma.", "ok": false, "why": "Tavoitejakauma $\\pi\\propto e^{-\\beta H}$ ei ole tasajakauma (paitsi rajalla $\\beta\\to0$). Symmetrisyys koskee ehdotusta.", "tag": "misread"},
+        {"t": "Koska normitusvakio $Z_\\beta$ on tuntematon.", "ok": false, "why": "$Z_\\beta$ supistuu suhteesta $\\pi(\\sigma_v)/\\pi(\\sigma)$ aina. Ehdotustodennäköisyydet supistuvat symmetrisyyden ansiosta.", "tag": "misread"},
+        {"t": "Koska jokainen ehdotus hyväksytään.", "ok": false, "why": "Ehdotus hyväksytään todennäköisyydellä $\\min\\{\\pi(\\sigma_v)/\\pi(\\sigma),1\\}$, joka voi olla alle 1.", "tag": "misread"}
+      ],
+      "explain": "Lauseen 12.7 todistus: $p(f,g)=p(g,f)$, joten suhde $p(g,f)/p(f,g)=1$ kaavassa (12.4), ja $\\alpha(f,g)=\\min\\{\\pi(g)/\\pi(f),1\\}$ (Metropolis, Esimerkki 12.4).",
+      "ref": "Lause 12.7, Esimerkki 12.4"
+    },
+    {
+      "id": "m12-03", "topic": "t11", "level": 3,
+      "prompt": "Miksi Ising-mallin Metropolis-ketjussa yhden spinin käännön hyväksymistodennäköisyys ei riipu verkon koosta?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Suhde $\\pi(\\sigma_v)/\\pi(\\sigma)$ riippuu vain solmun $v$ ja sen naapureiden spineistä; muut energiatermit ja $Z_\\beta$ supistuvat.", "ok": true, "why": ""},
+        {"t": "Koska $Z_\\beta=1$ kaikilla verkoilla.", "ok": false, "why": "$Z_\\beta$ riippuu verkosta ja on yleensä valtava; se vain supistuu suhteesta.", "tag": "misread"},
+        {"t": "Koska ehdotustodennäköisyys $1/|V|$ supistuu.", "ok": false, "why": "Ehdotus on symmetrinen, mutta se ei selitä, miksi energiaero on paikallinen. Syy on, että käännös muuttaa vain $v$:n sidoksia.", "tag": "misread"},
+        {"t": "Hyväksyntä riippuu koosta: isommassa verkossa se on pienempi.", "ok": false, "why": "Energiaero $H(\\sigma_v)-H(\\sigma)$ sisältää vain $v$:n sidokset naapureihinsa, joten se ei kasva verkon mukana.", "tag": "misread"}
+      ],
+      "explain": "Esimerkit 12.8 ja 12.9: $\\frac{\\pi(\\sigma_v)}{\\pi(\\sigma)}=\\exp\\big(-2\\beta\\sigma(v)\\sum_{x\\sim v}\\sigma(x)\\big)$. Laskuun tarvitaan vain $v$:n naapurit, mikä tekee algoritmista nopean myös suurilla ruudukoilla.",
+      "ref": "Esimerkit 12.8 ja 12.9; harjoitus 12.1(b)"
+    },
+    {
+      "id": "m12-04", "topic": "t11", "level": 3,
+      "prompt": "Mitä Ising-mallille $\\pi(\\sigma)\\propto e^{-\\beta H(\\sigma)}$ tapahtuu, kun $\\beta\\to0$ (äärettömän korkea lämpötila)?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Siitä tulee tasajakauma kaikilla konfiguraatioilla: spinit ovat riippumattomia ja satunnaisia.", "ok": true, "why": ""},
+        {"t": "Kaikki spinit kääntyvät samansuuntaisiksi.", "ok": false, "why": "Tämä kuvaa matalaa lämpötilaa (suuri $\\beta$), jolloin vuorovaikutus dominoi.", "tag": "reversed"},
+        {"t": "Metropolis-ketju ei hyväksy enää yhtään kääntöä.", "ok": false, "why": "Väärin päin: kun $\\beta\\to0$, $e^{-\\beta\\Delta H}\\to1$, joten lähes kaikki käännöt hyväksytään.", "tag": "reversed"},
+        {"t": "Jakauma keskittyy energian maksimiin.", "ok": false, "why": "Kun $\\beta\\to0$, energialla ei ole vaikutusta, joten jakauma ei keskity mihinkään.", "tag": "misread"}
+      ],
+      "explain": "Kun $\\beta\\to0$, $e^{-\\beta H(\\sigma)}\\to1$ jokaisella $\\sigma$, joten $\\pi$ on tasajakauma eikä vuorovaikutuksella ole merkitystä (monisteen alaviite 40). Suurella $\\beta$:lla vuorovaikutus dominoi.",
+      "ref": "Esimerkki 12.9 ja alaviite 40"
+    },
+    {
+      "id": "m12-05", "topic": "t11", "level": 4,
+      "prompt": "Ising-mallia simuloidaan $500\\times500$-ruudukolla, ja $\\beta$ on selvästi kriittisen arvon $\\tfrac12\\log(1+\\sqrt2)$ yläpuolella (matala lämpötila). Miltä tyypillinen konfiguraatio näyttää?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Valtaosa spineistä on samansuuntaisia: suuria yhtenäisiä alueita.", "ok": true, "why": ""},
+        {"t": "Kohinaa: spinit vaihtelevat satunnaisesti solmusta toiseen.", "ok": false, "why": "Tämä on korkean lämpötilan ($\\beta$ pieni) käytös, jossa vuorovaikutus ei juuri vaikuta.", "tag": "reversed"},
+        {"t": "Shakkilautakuvio, jossa naapurit ovat vastakkaisia.", "ok": false, "why": "$H=-\\sum\\sigma(x)\\sigma(y)$ palkitsee samansuuntaisia naapureita, ei vastakkaisia.", "tag": "sign"},
+        {"t": "Kaikenkokoisia, fraktaalimaisia klustereita.", "ok": false, "why": "Tämä kuvaa käytöstä tarkalleen kriittisessä pisteessä, ei sen yläpuolella.", "tag": "misread"}
+      ],
+      "explain": "Suuri $\\beta$ eli matala lämpötila: konfiguraatiot, joissa naapurit ovat samansuuntaisia, ovat paljon todennäköisempiä (ferromagneetti magnetoituu). Pienellä $\\beta$:lla kuva on kohinaa, ja kriittisessä pisteessä syntyy kaikenkokoisia klustereita.",
+      "ref": "Harjoitus 12.1(c); Esimerkki 12.9"
+    },
+    {
+      "id": "m12-06", "topic": "t11", "level": 4,
+      "prompt": "Kaaospelissä $X_{t+1}=\\tfrac12(X_t+Z_t)$, missä $Z_t$ on tasaisesti satunnainen kolmion kärki. Palaako ketju täsmälleen samaan pisteeseen, ja mikä on palautuvuuden vastine tässä jatkuvassa tila-avaruudessa?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "Ei yleensä; ketju käy kuitenkin todennäköisyydellä 1 mielivaltaisen lähellä jokaista Sierpinskin kolmion pistettä.", "ok": true, "why": ""},
+        {"t": "Kyllä, jokainen piste on palautuva kuten äärellisessä ketjussa.", "ok": false, "why": "Ylinumeroituvassa tila-avaruudessa yksittäisen pisteen todennäköisyys on tyypillisesti 0; palautuvuus korvataan läheisyydellä.", "tag": "misread"},
+        {"t": "Ketju käy lähellä jokaista koko kolmion pistettä.", "ok": false, "why": "Ketju lähestyy Sierpinskin kolmiota (harjoitus 12.2(a)), eikä se käy kolmion aukkojen lähellä pitkällä aikavälillä.", "tag": "misread"},
+        {"t": "Ketju jää lopulta yhteen kolmion kärkeen.", "ok": false, "why": "Kärjet eivät ole absorboivia: joka askeleella valitaan uusi satunnainen kärki.", "tag": "misread"}
+      ],
+      "explain": "Harjoitus 12.2(b): kaikilla $y\\in\\triangle_\\infty$ ja $\\delta>0$ ketju käy todennäköisyydellä 1 pallossa $\\|X_t-y\\|<\\delta$. Tämä on palautuvuuden vastine jatkuvassa tila-avaruudessa.",
+      "ref": "Harjoitus 12.2(a)–(b)"
+    },
+    {
+      "id": "m12-07", "topic": "t11", "level": 5,
+      "prompt": "Kaaospelin invariantille jakaumalle $\\pi$ pätee $\\pi\\big(\\tfrac12(A+c_j)\\big)=\\tfrac13\\pi(A)$ jokaisella kärjellä $c_j$ ja joukolla $A\\subset\\blacktriangle$. Mikä on oikea perustelu?",
+      "calcFirst": false,
+      "choices": [
+        {"t": "$X_{t+1}\\in\\tfrac12(A+c_j)$ täsmälleen, kun $Z_t=c_j$ (todennäköisyys $\\tfrac13$) ja $X_t\\in A$; invarianssin ja riippumattomuuden nojalla saadaan $\\tfrac13\\pi(A)$.", "ok": true, "why": ""},
+        {"t": "Koska kuvaus $x\\mapsto\\tfrac12(x+c_j)$ pienentää pinta-alaa kolmasosaan.", "ok": false, "why": "Puolittava kuvaus pienentää pinta-alaa neljäsosaan, eikä $\\pi$ ole pinta-alan mukainen: se keskittyy Sierpinskin kolmioon, jonka pinta-ala on 0.", "tag": "misread"},
+        {"t": "Koska $\\pi$ on tasajakauma kolmiossa.", "ok": false, "why": "Tasajakauma ei ole invariantti: ketju ei koskaan pysy kolmion aukoissa.", "tag": "uniform"},
+        {"t": "Koska ketju on jaksollinen jaksolla 3.", "ok": false, "why": "Kerroin $\\tfrac13$ tulee kärjen valinnan todennäköisyydestä, ei jaksollisuudesta.", "tag": "misread"}
+      ],
+      "explain": "Osakolmiot $\\tfrac12(\\blacktriangle+c_j)$ ovat (reunoja lukuun ottamatta) erillisiä, joten $X_{t+1}\\in\\tfrac12(A+c_j)$ vain, kun $Z_t=c_j$ ja $X_t\\in A$. Koska $Z_t$ on riippumaton $X_t$:stä ja $X_t\\sim\\pi$, saadaan $\\pi(\\tfrac12(A+c_j))=\\tfrac13\\pi(A)$.",
+      "ref": "Harjoitus 12.2(c)"
     }
   ]
 }

@@ -11,7 +11,7 @@ Mukana olevat kurssit:
 
 | Kurssi | Käsitekysymyksiä | Generaattoreita | Aiheita |
 |---|---|---|---|
-| MS-C2111 Stochastic Processes | 79 | 22 | 11 |
+| MS-C2111 Stochastic Processes | 86 | 23 | 11 |
 | MS-C2128 Prediction and Time Series Analysis | 26 | 7 | 5 |
 
 ---
@@ -171,6 +171,7 @@ Paketin muoto:
   * `{"type": "acf" | "pacf", "values": [...], "bounds": 0.2, "start": 1}`: pylväät viiveillä `start, start+1, …` (oletus 1).
   * `{"type": "series", "values": [...]}`: aikasarja.
   * `{"type": "timeline", "T": 3, "points": [0.4, 1.7], "marks": [{"x": 1, "label": "s"}]}`: Poisson-prosessin aikajana.
+  * `{"type": "spins", "grid": [[1, -1], [-1, 1]], "mark": [0, 1]}`: Ising-mallin spinruudukko, korostettuna solmu `mark` (rivi, sarake).
 * Matematiikka kirjoitetaan KaTeXilla: `$...$` tekstin seassa ja `$$...$$` omalla rivillä. Desimaalipilkku kirjoitetaan `0{,}5`.
 
 Sisältöpaketin voi tuottaa tekoälyllä erillisen promptin liitteen A ohjeella, ja se kannattaa aina tarkistaa *toisella* mallilla liitteen B ohjeella.
@@ -233,5 +234,6 @@ tools/      validate.mjs · test-generators.mjs · build-sw.mjs · make-icons.mj
   * `icu-queue`: teho-osaston jonomalli (generaattori, tasapaino, saapuvan potilaan näkemä tila, odotusaika)
   * `branching-binom`: epidemia binomijakautuneilla jälkeläisillä, myös käänteistehtävä "millä $p$:llä $\eta$ on annettu"
   * `half-life`: puoliintumisaika, superpositio ja harvennus
+  * `ising`: Ising-malli harjoituksen 12 tapaan (naapurisumma, $\pi(\sigma_v)/\pi(\sigma)$, hyväksyntä ja siirtymätodennäköisyys spinruudukosta). Pakassa on lisäksi käsitekysymyksiä Metropolis-päivityksestä, lämpötilan vaikutuksesta ja kaaospelistä.
 
   Lisäksi pakassa on tarinatehtäviä tenttien tyyliin (keräilykortit, tappipeli, elektronit, uraani, epäyhtenäinen ketju), ja testeissä on käsin laskettuja tapauksia tenttien vastauksista. Peli ei harjoita perustelujen kirjoittamista, joten vanhoja tenttejä kannattaa laskea myös paperilla.
