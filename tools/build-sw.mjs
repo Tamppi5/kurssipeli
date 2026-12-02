@@ -54,7 +54,8 @@ writeFileSync(path.join(root, '404.html'), `<!doctype html>
 
 // ---------- 2. sw.js ----------
 const INCLUDE = ['index.html', 'app.js', 'styles.css', 'manifest.webmanifest', 'lib', 'generators', 'content', 'vendor', 'icons', ...courses.map((c) => c.id)];
-const SKIP = (p) => /(^|\/)\.|LICENSE$|\.map$|README/i.test(p);
+// vendor/anthropic (Claude SDK) ladataan vasta tekoälyarviota käytettäessä, joten sitä ei esiladata offline-välimuistiin.
+const SKIP = (p) => /(^|\/)\.|LICENSE$|\.map$|README|VERSION\.txt$|^vendor\/anthropic\//i.test(p);
 
 function walk(rel) {
   const abs = path.join(root, rel);

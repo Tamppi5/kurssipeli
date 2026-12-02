@@ -177,6 +177,7 @@ for (const c of index.courses) {
     if (rv.example && rv.examples) err(`${w}: käytä joko example tai examples, ei molempia`);
     (rv.examples || (rv.example ? [rv.example] : [])).forEach((ex, k) => {
       if (!ex.prompt || !Array.isArray(ex.steps) || !ex.steps.length) err(`${w}: mallitehtävä ${k + 1} vaatii prompt ja steps`);
+      if (ex.points !== undefined && !(ex.points > 0)) err(`${w}: mallitehtävän ${k + 1} points on positiivinen luku`);
       [ex.title, ex.prompt, ex.answer, ...(ex.steps || [])].forEach((x, j) => checkText(x, `${w} mallitehtävä ${k + 1} osa ${j}`));
     });
   }

@@ -445,3 +445,17 @@ details.others .o-w { display: block; color: var(--muted); font-size: 16px; }
   h1 { font-size: 38px; }
   .mastery-grid { grid-template-columns: 1fr 1fr; }
 }
+
+/* ---------- tekoälyarvio ---------- */
+.rv-ai { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; }
+.rv-ai p { margin: 0 0 8px; }
+.ai-text { width: 100%; min-height: 140px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); color: inherit; padding: 10px 12px; font: inherit; font-size: 16px; margin: 6px 0; }
+.ai-result { background: var(--bg, transparent); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 10px; }
+.ai-score { font-size: 22px; margin-bottom: 8px; }
+.ai-criteria { list-style: none; margin: 0 0 10px; padding: 0; }
+.ai-criteria li { display: flex; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.ai-criteria li:last-child { border-bottom: 0; }
+.ai-icon { flex: none; width: 1.4em; text-align: center; font-weight: 700; }
+.ai-ok .ai-icon { color: var(--ok, #2e9d5b); }
+.ai-partial .ai-icon { color: #c98a12; }
+.ai-missing .ai-icon, .ai-wrong .ai-icon { color: var(--bad, #c0392b); }

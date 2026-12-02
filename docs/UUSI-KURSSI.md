@@ -60,7 +60,7 @@ Claude lukee tämän tiedoston ja projektin `CLAUDE.md`:n automaattisesti, joten
 9. **Kertaussivut** (`topics[].review`): jokaiselle aiheelle MAFYn tyyliin:
    * `summary`: 4–6 tiivistä virkettä keskeisistä määritelmistä ja lauseista viitteineen
    * `strategies`: 1–2 ratkaisustrategiaa (`title` + `steps`) tyypilliselle tenttitehtävälle
-   * `example` tai `examples` (taulukko): mallitehtävät mieluiten vanhoista tenteistä (`title`, `source`, `prompt`, `steps` vaihe kerrallaan, `answer`, valinnaisesti `diagram`). Tee jokaisesta toistuvasta tenttitehtävästä oma mallitehtävä: jokaisella on oma Osasin-merkintä, joka vaikuttaa tenttiennusteeseen. Sanallisille tehtäville ("selitä…") aseta `"checklist": true`, jolloin `answer` näkyy otsikolla "Vastauksessa pitää mainita". Laske jokainen vaihe huolellisesti ja tarkista tulos generaattorin tai testin avulla, jos mahdollista.
+   * `example` tai `examples` (taulukko): mallitehtävät mieluiten vanhoista tenteistä (`title`, `source`, `prompt`, `steps` vaihe kerrallaan, `answer`, valinnaisesti `diagram`). Tee jokaisesta toistuvasta tenttitehtävästä oma mallitehtävä: jokaisella on oma Osasin-merkintä, joka vaikuttaa tenttiennusteeseen. Tekoälyarvioija käyttää mallitehtävän vaiheita arviointikohtina ja kenttää `points` maksimipisteinä (oletus 6), joten kirjoita vaiheet niin, että jokainen on pisteytettävä asia. Sanallisille tehtäville ("selitä…") aseta `"checklist": true`, jolloin `answer` näkyy otsikolla "Vastauksessa pitää mainita". Laske jokainen vaihe huolellisesti ja tarkista tulos generaattorin tai testin avulla, jos mahdollista.
 
 10. **Tarkistus:**
    ```bash

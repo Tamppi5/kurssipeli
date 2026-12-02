@@ -1,0 +1,2 @@
+@anthropic-ai/sdk 1.16.0 (Apache-2.0), niputettu yhdeksi ES-moduuliksi:
+npx esbuild entry.mjs --bundle --format=esm --platform=browser --minify

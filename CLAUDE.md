@@ -9,7 +9,7 @@ Jokainen kurssi on oma pelinsä omassa osoitteessaan `https://tamppi5.github.io/
 * **Peli on kurssiriippumaton.** Kaikki kurssisisältö on tiedostoissa `content/<id>.json` ja `generators/<id>.js`. Pelin koodiin (`app.js`, `lib/`) ei saa tulla kurssikohtaisia asioita. Uusi kurssi lisätään tiedoston `docs/UUSI-KURSSI.md` työnkululla, ja pohja tehdään komennolla `node tools/new-course.mjs`.
 * **Oikea vastaus on aina oikein.** Kaavat tarkistetaan kurssin materiaalista, ja viitteissä käytetään sen numerointia. Jos kaavaa ei löydy, kysymys jätetään pois.
 * **Vaikeat käsitteet ovat klikattavia.** Jokaisella kurssilla on `glossary`, ja uusille käsitteille lisätään merkintä sinne (sekä `stems`-vartalot automaattista linkitystä varten).
-* Ei palvelinta, ei ajonaikaisia CDN-latauksia (KaTeX on kansiossa `vendor/katex/`), ei build-vaihetta.
+* Ei palvelinta, ei ajonaikaisia CDN-latauksia (KaTeX `vendor/katex/`, Claude SDK `vendor/anthropic/`), ei build-vaihetta. Peli toimii offline; vain valinnainen tekoälyarvio tarvitsee verkon ja käyttäjän oman API-avaimen.
 * Puhelin ensin: kosketusalueet vähintään 44 px, teksti vähintään 16 px, ei vaakavieritystä 360 px leveydellä.
 
 ## Komennot
@@ -35,6 +35,7 @@ python3 -m http.server 8000              # paikallinen testaus
 * `lib/learning.js`: Leitner-kertaus ja Elo
 * `lib/glossary.js`: käsitteiden linkitys
 * `lib/refs.js`: lähdeviittausten ("Lause 9.7") linkitys
+* `lib/grader.js`: valinnainen tekoälyarvioija (Claude API selaimesta käyttäjän omalla avaimella); SDK on `vendor/anthropic/sdk.mjs` (ei esiladata offline-välimuistiin)
 * `lib/store.js`: kurssikohtainen tallennus ja vanhan yhteisen tallennuksen siirto
 * `<id>/`, `404.html`: generoituja (build-sw), älä muokkaa käsin
 * `lib/render.js`: KaTeX-renderöinti

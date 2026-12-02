@@ -9,6 +9,7 @@ import { makeRng, randomSeed } from './lib/rng.js';
 import { setGlossary, getTerm, allTerms, hasGlossary } from './lib/glossary.js';
 import { setRefs, getRef, allRefs, hasRefs, refLabel, refNumber } from './lib/refs.js';
 import * as FC from './lib/forecast.js';
+import * as AI from './lib/grader.js';
 import { renderForecastChart } from './lib/forecast-chart.js';
 
 const $app = document.getElementById('app');
@@ -113,8 +114,9 @@ const examDateOf = (c) => c.examDate || ctx.data.exam?.date || null;
 // napin painelu ei kerrytä pisteitä.
 const SELF_LEVEL = 5;
 const SELF_LABEL = { 1: 'osasit', 0.5: 'osasit osittain', 0: 'et vielä osannut' };
+const selfLabel = (sc) => (sc.ai ? `tekoälyarvio ${fmt1(sc.ai.points)}/${sc.ai.max} p` : SELF_LABEL[sc.score] ?? `${Math.round(sc.score * 100)} %`);
 const selfKey = (topic, idx) => (idx ? `${topic}:${idx}` : topic);
-function recordSelfCheck(topic, idx, score) {
+function recordSelfCheck(topic, idx, score, ai = null) {
   const c = cs();
   const day = store.today();
   const key = selfKey(topic, idx);
@@ -141,7 +143,7 @@ function recordSelfCheck(topic, idx, score) {
   ts.n++; if (score >= 1) ts.right++;
   const log = prev?.log || [];
   log.push({ day, score });
-  c.selfChecks[key] = { topic, day, score, eloFrom, delta: c.elo[topic] - eloFrom, srsBefore, log, ptsBefore };
+  c.selfChecks[key] = { topic, day, score, eloFrom, delta: c.elo[topic] - eloFrom, srsBefore, log, ptsBefore, ...(ai ? { ai } : {}) };
   if (!sameDay) store.logAnswer(score >= 1);
   FC.recordHistory(ctx, c, cfg, day);
   store.save();
@@ -159,7 +161,7 @@ function selfCheckMsg(topic, idx) {
     const now = FC.estimate(ctx, c, cfg).pts;
     fc = ` Tenttiennuste ${fmt1(sc.ptsBefore)} → <b>${fmt1(now)} p</b>.`;
   }
-  return `${when} merkitty: ${SELF_LABEL[sc.score]}. Aiheen luokitus ${R0} → <b>${R1}</b>.${fc}${sc.log.length > 1 ? ` Merkintöjä yhteensä ${sc.log.length}.` : ''}`;
+  return `${when} merkitty: ${selfLabel(sc)}. Aiheen luokitus ${R0} → <b>${R1}</b>.${fc}${sc.log.length > 1 ? ` Merkintöjä yhteensä ${sc.log.length}.` : ''}`;
 }
 
 // ---------- sessiot ----------
@@ -747,6 +749,13 @@ function viewSettings() {
       <button class="btn" id="clearReports" ${st.reports.length ? '' : 'disabled'}>Tyhjennä lista</button>
     </div>
   </section>
+  <section class="card"><div class="card-head"><h2>🤖 Tekoälyarvioija</h2><span class="muted">${AI.hasKey() ? `avain ${esc(AI.keyHint())}` : 'ei käytössä'}</span></div>
+    <p class="muted">Kertaussivujen mallitehtävissä voit kuvata paperiratkaisusi tai kirjoittaa vastauksen, ja Claude (${esc(AI.MODEL)}) antaa siitä tenttipisteet ja palautteen vaiheittain. Pisteet lasketaan osaamiseen ja tenttiennusteeseen.</p>
+    <p class="muted small">Tarvitset oman Claude API -avaimen (console.anthropic.com → API Keys). Avain tallentuu vain tälle laitteelle, ei vietyyn JSON-tiedostoon. Yksi arvio maksaa noin 5–15 senttiä. Kuvat ja vastaukset lähetetään Anthropicin rajapintaan arvioitaviksi.</p>
+    <label class="row"><span>API-avain</span><input type="password" id="apikey" autocomplete="off" spellcheck="false" placeholder="${AI.hasKey() ? 'tallennettu' : 'sk-ant-…'}"></label>
+    <div class="actions left"><button class="btn" id="saveKey">Tallenna ja testaa</button><button class="btn" id="clearKey" ${AI.hasKey() ? '' : 'disabled'}>Poista avain</button></div>
+    <p class="muted small" id="keyMsg"></p>
+  </section>
   <section class="card danger"><div class="card-head"><h2>Nollaa edistyminen</h2></div>
     <p class="muted">Poistaa tähdet, kertaukset, luokitukset ja tilastot kaikilta kursseilta. Tätä ei voi perua.</p>
     <div class="actions left"><button class="btn danger" id="reset">Nollaa…</button><button class="btn danger solid hidden" id="resetConfirm">Vahvista nollaus</button></div>
@@ -767,6 +776,18 @@ function bindSettings() {
   };
   document.getElementById('exportReports').onclick = () => download(`kurssipeli-ilmoitetut-${store.today()}.json`, JSON.stringify(st.reports, null, 2));
   document.getElementById('clearReports').onclick = () => { if (confirm('Tyhjennetäänkö ilmoitettujen lista? Piilotetut kysymykset pysyvät piilossa.')) { st.reports = []; store.save(); render(); } };
+  document.getElementById('saveKey').onclick = async () => {
+    const inp = document.getElementById('apikey'), msg = document.getElementById('keyMsg');
+    const v = inp.value.trim();
+    if (!v && !AI.hasKey()) { msg.textContent = 'Liitä avain kenttään ensin.'; return; }
+    if (v) AI.setKey(v);
+    inp.value = '';
+    msg.textContent = 'Testataan avainta…';
+    try { await AI.testKey(); msg.textContent = 'Avain toimii. Tekoälyarvio näkyy kertaussivujen mallitehtävissä.'; }
+    catch (e) { msg.textContent = `Avain tallennettu, mutta testi epäonnistui: ${e.message}`; }
+    document.getElementById('clearKey').disabled = !AI.hasKey();
+  };
+  document.getElementById('clearKey').onclick = () => { AI.clearKey(); toast('API-avain poistettu tältä laitteelta.'); render(); };
   document.getElementById('unhide').onclick = () => { cs().hidden = []; store.save(); toast('Piilotetut kysymykset palautettu.'); render(); };
   document.getElementById('reset').onclick = () => { document.getElementById('resetConfirm').classList.remove('hidden'); };
   document.getElementById('resetConfirm').onclick = () => { store.resetAll(); toast('Edistyminen nollattu.'); go('home'); };
@@ -899,7 +920,81 @@ function exampleCard(t, ex, k, total, T) {
       }).join('')}</div>
       <p class="muted small" data-selfmsg>${selfCheckMsg(t.id, k)}</p>
     </div>
+    ${aiBlock(t, ex, k)}
   </section>`;
+}
+
+// Tekoälyarvio mallitehtävälle: kuva paperiratkaisusta tai kirjoitettu vastaus.
+function aiBlock(t, ex, k) {
+  if (!AI.hasKey()) return `<div class="rv-ai"><p class="muted small">🤖 Voit arvioittaa paperiratkaisusi tai kirjoitetun vastauksen tekoälyllä tenttipisteinä: lisää Claude API -avain <a href="#/settings">Asetuksissa</a>.</p></div>`;
+  const max = ex.points || AI.DEFAULT_POINTS;
+  const last = cs().aiGrades?.[selfKey(t.id, k)];
+  return `<div class="rv-ai">
+      <p><b>🤖 Tekoälyarvio</b> <span class="muted small">(${max} p, kuten tentissä)</span></p>
+      <div class="actions left">
+        <label class="btn small file">📷 Kuvaa ratkaisu<input type="file" accept="image/*" capture="environment" multiple hidden data-aiimg></label>
+        <label class="btn small file">🖼️ Valitse kuvia<input type="file" accept="image/*" multiple hidden data-aiimg></label>
+        <button class="btn small" data-aitext>✍️ Kirjoita vastaus</button>
+      </div>
+      <div class="ai-input" hidden>
+        <textarea class="ai-text" rows="7" placeholder="${ex.checklist ? 'Kirjoita vastauksesi kuten tentissä.' : 'Kirjoita ratkaisusi välivaiheineen. Kaavat voi kirjoittaa vapaasti, esim. rho(k) = phi^k.'}"></textarea>
+      </div>
+      <p class="muted small" data-aiinfo></p>
+      <div class="actions left"><button class="btn primary small" data-aigo hidden>Arvioi</button></div>
+      <div data-airesult>${last ? aiResultHtml(last.result, true) : ''}</div>
+    </div>`;
+}
+const AI_ICON = { ok: '✓', partial: '◐', missing: '○', wrong: '✗' };
+function aiResultHtml(r, old = false) {
+  const T = { terms: new Set() };
+  return `<div class="ai-result">
+    <div class="ai-score"><b>${fmt1(r.points)} / ${r.max} p</b>${old ? ' <span class="muted small">edellinen arvio</span>' : ''}</div>
+    ${r.readable === false ? '<p class="muted">Ratkaisua ei voitu lukea.</p>' : ''}
+    <ul class="ai-criteria">${(r.criteria || []).map((c) => `<li class="ai-${esc(c.status)}"><span class="ai-icon" aria-hidden="true">${AI_ICON[c.status] || '·'}</span><div><b>${md(c.criterion, T)}</b><br>${md(c.comment, T)}</div></li>`).join('')}</ul>
+    <p>${md(r.summary, T)}</p>
+    ${r.next_step ? `<p><b>Seuraavaksi:</b> ${md(r.next_step, T)}</p>` : ''}
+    <p class="muted small">${esc(r.model || AI.MODEL)}${r.cost ? ` · noin ${r.cost.toFixed(2).replace('.', ',')} $` : ''} · tekoälyn arvio voi erehtyä, vertaa mallivastaukseen.</p>
+  </div>`;
+}
+function bindAi(card, topicId, k, ex) {
+  const box = card.querySelector('.rv-ai');
+  if (!box || !AI.hasKey()) return;
+  const info = box.querySelector('[data-aiinfo]'), go = box.querySelector('[data-aigo]');
+  const inputBox = box.querySelector('.ai-input'), ta = box.querySelector('.ai-text'), out = box.querySelector('[data-airesult]');
+  let images = [];
+  box.querySelectorAll('[data-aiimg]').forEach((inp) => inp.addEventListener('change', () => {
+    images = [...inp.files].slice(0, 4);
+    inputBox.hidden = true;
+    info.textContent = images.length ? `${images.length} kuva${images.length > 1 ? 'a' : ''} valittu.` : '';
+    go.hidden = !images.length;
+  }));
+  box.querySelector('[data-aitext]').addEventListener('click', () => {
+    images = [];
+    inputBox.hidden = false; go.hidden = false; info.textContent = '';
+    ta.focus();
+  });
+  go.addEventListener('click', async () => {
+    const text = ta.value.trim();
+    if (!images.length && text.length < 10) { info.textContent = 'Kirjoita vastaus tai valitse kuva ensin.'; return; }
+    if (!navigator.onLine) { info.textContent = 'Tekoälyarvio tarvitsee verkkoyhteyden.'; return; }
+    go.disabled = true;
+    info.textContent = 'Arvioidaan… tämä voi kestää minuutin.';
+    try {
+      const input = images.length ? { images: await Promise.all(images.map((f) => AI.imageToBase64(f))) } : { text };
+      const r = await AI.grade(ctx.data, ex, input);
+      out.innerHTML = aiResultHtml(r);
+      const c = cs();
+      (c.aiGrades ||= {})[selfKey(topicId, k)] = { day: store.today(), result: r };
+      recordSelfCheck(topicId, k, r.max ? r.points / r.max : 0, { points: r.points, max: r.max });
+      card.querySelectorAll('[data-self]').forEach((x) => { x.classList.remove('primary'); x.setAttribute('aria-pressed', 'false'); });
+      card.querySelector('[data-selfmsg]').innerHTML = selfCheckMsg(topicId, k);
+      info.textContent = '';
+    } catch (e) {
+      info.textContent = e.message;
+    } finally {
+      go.disabled = false;
+    }
+  });
 }
 function viewReview(topicId) {
   const t = ctx.topics.find((x) => x.id === topicId);
@@ -920,6 +1015,8 @@ function viewReview(topicId) {
   ${nav('map')}`;
 }
 function bindReview(topicId) {
+  const tt = ctx.topics.find((x) => x.id === topicId);
+  const examples = tt?.review ? (tt.review.examples || (tt.review.example ? [tt.review.example] : [])) : [];
   document.querySelectorAll('[data-practice]').forEach((b) => b.addEventListener('click', () => startPractice(b.dataset.practice)));
   document.querySelectorAll('.rv-example').forEach((card) => {
     const k = Number(card.dataset.ex);
@@ -944,6 +1041,7 @@ function bindReview(topicId) {
     });
     card.querySelector('[data-all]')?.addEventListener('click', () => { steps.forEach((s) => { s.hidden = false; }); done(); });
     if (steps.length <= 1) done();
+    bindAi(card, topicId, k, examples[k]);
   });
 }
 
