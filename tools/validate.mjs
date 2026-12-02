@@ -159,6 +159,7 @@ for (const c of index.courses) {
     const ws = Object.entries(ex.weights || {});
     ws.forEach(([t, v]) => { if (!topics.has(t)) err(`${w}: painon aihetta ${t} ei ole`); if (!(v >= 0)) err(`${w}: paino ${t} = ${v}`); });
     const sum = ws.reduce((s, [, v]) => s + v, 0);
+    if (ex.date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(ex.date)) err(`${w}: date on muotoa VVVV-KK-PP`);
     if (Math.abs(sum - ex.maxPoints) > 0.01) err(`${w}: painojen summa ${sum} ≠ maxPoints ${ex.maxPoints}`);
   } else warnings.push(`${c.id}: exam-kenttä puuttuu, joten tenttiennustetta ei näytetä`);
 

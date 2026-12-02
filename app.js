@@ -103,6 +103,8 @@ function record(item, correct, choice) {
   store.save();
 }
 const examCfg = () => FC.examConfig(ctx.data, cs().gradeOverride);
+// Tenttipäivä: käyttäjän oma valinta, muuten kurssipaketin exam.date.
+const examDateOf = (c) => c.examDate || ctx.data.exam?.date || null;
 
 // Mallitehtävän itsearvio (kertaussivu): lasketaan yhtenä tenttitason (taso 5, ei vaihtoehtoja)
 // vastauksena aiheeseen. score 1 = osasin, 0,5 = osittain, 0 = en osannut. Aiheella voi olla useita
@@ -808,7 +810,7 @@ function forecastCard() {
   if (!cfg) return '';
   const c = cs();
   const e = FC.estimate(ctx, c, cfg);
-  const dleft = FC.daysUntil(c.examDate, store.today());
+  const dleft = FC.daysUntil(examDateOf(c), store.today());
   const answered = Object.values(c.topicStats).reduce((s, x) => s + x.n, 0);
   return `<a class="card forecast-card" href="#/forecast">
     <div class="fc-grade g${e.grade}"><span>${answered ? e.grade : '?'}</span><small>${answered && !e.grade ? 'hylätty' : 'arvio'}</small></div>
@@ -822,9 +824,9 @@ function viewForecast() {
   const c = cs();
   const today = store.today();
   const e = FC.estimate(ctx, c, cfg);
-  const proj = FC.projection(c.forecast || {}, c.examDate, cfg);
+  const proj = FC.projection(c.forecast || {}, examDateOf(c), cfg);
   const exams = c.exams.map((x) => ({ date: store.today(new Date(x.date)), pts: (x.right / x.total) * cfg.maxPoints }));
-  const dleft = FC.daysUntil(c.examDate, today);
+  const dleft = FC.daysUntil(examDateOf(c), today);
   const rows = e.perTopic.filter((x) => x.w > 0).sort((a, b) => b.lost - a.lost);
   const zero = e.perTopic.filter((x) => x.w === 0);
   const answered = Object.values(c.topicStats).reduce((s, x) => s + x.n, 0);
@@ -839,8 +841,8 @@ function viewForecast() {
       ${dleft !== null ? `<div class="fc-days">${dleft > 0 ? `Tenttiin ${dleft} päivää` : dleft === 0 ? 'Tentti on tänään' : 'Tenttipäivä on mennyt'}</div>` : '<div class="fc-days muted">Aseta tenttipäivä alta</div>'}
     </div>
   </section>
-  ${proj ? `<p class="fc-proj">Nykyvauhdilla (${proj.perDay >= 0 ? '+' : ''}${fmt1(proj.perDay * 7)} p viikossa) arvio tenttipäivänä on noin <b>${fmt1(proj.pts)} p</b>, arvosana <b>${gradeText(FC.gradeFor(proj.pts, cfg))}</b>.</p>` : `<p class="fc-proj muted">${c.examDate ? 'Trendi piirtyy, kun arvioita on kertynyt vähintään kolmelta päivältä.' : 'Kun asetat tenttipäivän, käyrä näyttää myös suunnan tenttipäivään.'}</p>`}
-  ${renderForecastChart({ history: c.forecast || {}, exams, cfg, examDate: c.examDate, proj, today })}
+  ${proj ? `<p class="fc-proj">Nykyvauhdilla (${proj.perDay >= 0 ? '+' : ''}${fmt1(proj.perDay * 7)} p viikossa) arvio tenttipäivänä on noin <b>${fmt1(proj.pts)} p</b>, arvosana <b>${gradeText(FC.gradeFor(proj.pts, cfg))}</b>.</p>` : `<p class="fc-proj muted">${examDateOf(c) ? 'Trendi piirtyy, kun arvioita on kertynyt vähintään kolmelta päivältä.' : 'Kun asetat tenttipäivän, käyrä näyttää myös suunnan tenttipäivään.'}</p>`}
+  ${renderForecastChart({ history: c.forecast || {}, exams, cfg, examDate: examDateOf(c), proj, today })}
   <section class="card"><div class="card-head"><h2>Eniten pisteitä saatavilla</h2><span class="muted">arvio / tentin painoarvo</span></div>
     <ul class="fc-topics">${rows.map((x) => `<li>
       <div class="fct-head"><span class="fct-name">${esc(x.name)}</span><span class="fct-pts">${fmt1(x.pts)} / ${fmt1(x.w)} p</span></div>
@@ -855,7 +857,7 @@ function viewForecast() {
     <p>Kertaussivujen mallitehtävissä voit merkitä, osasitko ratkaista tehtävän itse. Merkintä nostaa tai laskee aiheen luokitusta kuin vaikeimman tason (5) vastaus (osasin = oikein, osittain = puoliksi, en osannut = väärin). Lisäksi se on suoraa näyttöä tenttitehtävän ratkaisemisesta: aiheen kolme viimeisintä itsearviota painavat ennusteessa yhteensä enemmän kuin monivalintaan perustuva arvio. Saman päivän uusi merkintä korvaa edellisen.</p>
   </details>
   <details class="card"><summary>Tenttipäivä ja arvosanarajat</summary>
-    <label class="row"><span>Tenttipäivä</span><input type="date" id="examDate" value="${esc(c.examDate || '')}"></label>
+    <label class="row"><span>Tenttipäivä</span><input type="date" id="examDate" value="${esc(examDateOf(c) || '')}"></label>
     <p class="muted small">Arvosanojen 1–5 alarajat pisteinä (${cfg.maxPoints} p).${ctx.data.exam?.gradesNote ? ` ${esc(ctx.data.exam.gradesNote)}` : ''}</p>
     <div class="grade-inputs">${cfg.grades.map((g, i) => `<label><span>${i + 1}</span><input type="number" step="0.5" min="0" max="${cfg.maxPoints}" data-grade="${i}" value="${g}"></label>`).join('')}</div>
     <div class="actions left"><button class="btn small" id="saveGrades">Tallenna rajat</button><button class="btn small" id="resetGrades">Palauta oletukset</button></div>
