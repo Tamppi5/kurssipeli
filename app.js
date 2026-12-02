@@ -7,7 +7,7 @@ import * as L from './lib/learning.js';
 import * as E from './lib/engine.js';
 import { makeRng, randomSeed } from './lib/rng.js';
 import { setGlossary, getTerm, allTerms, hasGlossary } from './lib/glossary.js';
-import { setRefs, getRef, allRefs, hasRefs, refLabel, SECTION_PREFIX } from './lib/refs.js';
+import { setRefs, getRef, allRefs, hasRefs, refLabel, refNumber } from './lib/refs.js';
 import * as FC from './lib/forecast.js';
 import { renderForecastChart } from './lib/forecast-chart.js';
 
@@ -105,48 +105,52 @@ function record(item, correct, choice) {
 const examCfg = () => FC.examConfig(ctx.data, cs().gradeOverride);
 
 // Mallitehtävän itsearvio (kertaussivu): lasketaan yhtenä tenttitason (taso 5, ei vaihtoehtoja)
-// vastauksena aiheeseen. score 1 = osasin, 0,5 = osittain, 0 = en osannut. Saman päivän uusi
-// merkintä korvaa edellisen (tila palautetaan ensin), joten napin painelu ei kerrytä pisteitä.
+// vastauksena aiheeseen. score 1 = osasin, 0,5 = osittain, 0 = en osannut. Aiheella voi olla useita
+// mallitehtäviä (review.examples); jokaisella on oma merkintänsä avaimella "<aihe>" (1. tehtävä) tai
+// "<aihe>:<n>". Saman päivän uusi merkintä korvaa edellisen: sen vaikutus perutaan ensin, joten
+// napin painelu ei kerrytä pisteitä.
 const SELF_LEVEL = 5;
 const SELF_LABEL = { 1: 'osasit', 0.5: 'osasit osittain', 0: 'et vielä osannut' };
-function recordSelfCheck(topic, score) {
+const selfKey = (topic, idx) => (idx ? `${topic}:${idx}` : topic);
+function recordSelfCheck(topic, idx, score) {
   const c = cs();
   const day = store.today();
-  const key = `x:${topic}`;
-  const prev = c.selfChecks[topic];
+  const key = selfKey(topic, idx);
+  const srsKey = `x:${key}`;
+  const prev = c.selfChecks[key];
+  const sameDay = prev && prev.day === day;
   const cfg = examCfg();
-  if (prev && prev.day === day && prev.before) {
-    const b = prev.before;
-    if (b.elo === undefined) delete c.elo[topic]; else c.elo[topic] = b.elo;
-    if (b.srs) c.srs[key] = b.srs; else delete c.srs[key];
-    if (b.stats) c.topicStats[topic] = b.stats; else delete c.topicStats[topic];
+  const ts = c.topicStats[topic] || (c.topicStats[topic] = { n: 0, right: 0 });
+  if (sameDay) {
+    if (prev.delta !== undefined) c.elo[topic] = (c.elo[topic] ?? L.ELO_START) - prev.delta;
+    else if (prev.before) c.elo[topic] = prev.before.elo ?? L.ELO_START; // vanha tallennusmuoto
+    const sb = prev.srsBefore !== undefined ? prev.srsBefore : prev.before?.srs;
+    if (sb) c.srs[srsKey] = sb; else delete c.srs[srsKey];
+    ts.n = Math.max(0, ts.n - 1); if (prev.score >= 1) ts.right = Math.max(0, ts.right - 1);
     prev.log.pop();
   }
-  const before = {
-    elo: c.elo[topic],
-    srs: c.srs[key] ? structuredClone(c.srs[key]) : null,
-    stats: c.topicStats[topic] ? { ...c.topicStats[topic] } : null,
-  };
-  const ptsBefore = cfg ? FC.estimate(ctx, c, cfg).pts : null;
-  const rec = L.srsUpdate(c.srs[key], score >= 1);
+  const ptsBefore = sameDay ? prev.ptsBefore : (cfg ? FC.estimate(ctx, c, cfg).pts : null);
+  const srsBefore = c.srs[srsKey] ? structuredClone(c.srs[srsKey]) : null;
+  const rec = L.srsUpdate(c.srs[srsKey], score >= 1);
   rec.topic = topic;
-  c.srs[key] = rec;
-  c.elo[topic] = L.eloUpdate(c.elo[topic], SELF_LEVEL, score);
-  const ts = c.topicStats[topic] || (c.topicStats[topic] = { n: 0, right: 0 });
+  c.srs[srsKey] = rec;
+  const eloFrom = c.elo[topic] ?? L.ELO_START;
+  c.elo[topic] = L.eloUpdate(eloFrom, SELF_LEVEL, score);
   ts.n++; if (score >= 1) ts.right++;
   const log = prev?.log || [];
   log.push({ day, score });
-  c.selfChecks[topic] = { day, score, before, log, ptsBefore: prev?.day === day ? prev.ptsBefore : ptsBefore };
-  if (!(prev && prev.day === day)) store.logAnswer(score >= 1);
+  c.selfChecks[key] = { topic, day, score, eloFrom, delta: c.elo[topic] - eloFrom, srsBefore, log, ptsBefore };
+  if (!sameDay) store.logAnswer(score >= 1);
   FC.recordHistory(ctx, c, cfg, day);
   store.save();
 }
-function selfCheckMsg(topic) {
+function selfCheckMsg(topic, idx) {
   const c = cs();
-  const sc = c.selfChecks[topic];
+  const sc = c.selfChecks[selfKey(topic, idx)];
   if (!sc) return 'Merkintä lasketaan tenttitason tehtävänä aiheen osaamiseen ja tenttiennusteeseen.';
   const when = sc.day === store.today() ? 'Tänään' : sc.day.split('-').reverse().map(Number).slice(0, 2).join('.') + '.';
-  const R0 = sc.before.elo ?? L.ELO_START, R1 = c.elo[topic] ?? L.ELO_START;
+  const R0 = sc.eloFrom ?? sc.before?.elo ?? L.ELO_START;
+  const R1 = sc.delta !== undefined ? R0 + sc.delta : (c.elo[topic] ?? L.ELO_START);
   const cfg = examCfg();
   let fc = '';
   if (cfg && sc.day === store.today() && sc.ptsBefore != null) {
@@ -680,17 +684,23 @@ function openRef(id) {
   wrap.querySelector('#sheet-all')?.addEventListener('click', closeTerm);
   wrap.querySelector('#sheet-close').focus();
 }
-const refItem = (r) => `<details class="gterm" data-key="${esc(`${refLabel(r)} ${r.title} ${r.en || ''} ${(r.text || '').replace(/\$[^$]*\$/g, ' ')}`.toLowerCase())}" id="ref-${esc(r.id.replace(SECTION_PREFIX, 's'))}">
-    <summary><span class="ref-num">${esc(r.id.replace(SECTION_PREFIX, ''))}</span> <b>${esc(r.title)}</b> <span class="muted small">${esc(r.kind.toLowerCase())}${r.page ? `, s. ${r.page}` : ''}</span></summary>
+const refItem = (r) => `<details class="gterm" data-key="${esc(`${refLabel(r)} ${r.title} ${r.en || ''} ${(r.text || '').replace(/\$[^$]*\$/g, ' ')}`.toLowerCase())}" id="ref-${esc(r.id.replace(/[^\w.-]/gu, '_'))}">
+    <summary><span class="ref-num">${esc(refNumber(r.id))}</span> <b>${esc(r.title)}</b> <span class="muted small">${esc(r.kind.toLowerCase())}${r.page ? `, s. ${r.page}` : ''}</span></summary>
     <div class="gbody">${refBody(r)}</div>
   </details>`;
+// Luvun otsikkoon aiheen nimi vain, jos luvun kaikki kohdat kuuluvat samaan aiheeseen.
+function chapterName(c) {
+  const ts = new Set(c.items.map((r) => r.topic));
+  const t = ts.size === 1 ? ctx.topics.find((x) => x.id === c.items[0].topic) : null;
+  return t ? ` · ${esc(t.name)}` : '';
+}
 function viewRefs(topicId) {
   const all = allRefs();
   const topic = ctx.topics.find((t) => t.id === topicId);
   const list = topic ? all.filter((r) => r.topic === topic.id) : all;
   const chapters = [];
   for (const r of list) {
-    const ch = r.id.replace(SECTION_PREFIX, '').split('.')[0];
+    const ch = refNumber(r.id).split('.')[0];
     if (!chapters.length || chapters[chapters.length - 1].ch !== ch) chapters.push({ ch, items: [] });
     chapters[chapters.length - 1].items.push(r);
   }
@@ -698,7 +708,7 @@ function viewRefs(topicId) {
   <header class="top slim">${topic ? `<a class="back" href="#/review/${esc(topic.id)}">‹ ${esc(topic.name)}</a>` : ''}<h1>Lauseet ja luvut</h1><p class="muted">${esc(ctx.data.source || '')} · ${list.length} kohtaa${topic ? ` · <a href="#/refs">näytä kaikki</a>` : ''}</p></header>
   <input class="search" id="gsearch" type="search" placeholder="Hae numerolla tai nimellä, esim. 9.7 tai harvennus…" aria-label="Hae lausetta" autocomplete="off">
   <p class="muted small">Pelin tekstien viittaukset, kuten Lause 9.7, ovat klikattavia. Tässä ovat kaikki pelissä viitatut kohdat sivunumeroineen.</p>
-  <div class="glossary" id="glist">${chapters.map((c) => `<h2 class="section ref-ch" data-ch="${esc(c.ch)}">Luku ${esc(c.ch)}${ctx.topics.find((t) => t.id === c.items[0].topic) ? ` · ${esc(ctx.topics.find((t) => t.id === c.items[0].topic).name)}` : ''}</h2>${c.items.map(refItem).join('')}`).join('')}</div>
+  <div class="glossary" id="glist">${chapters.map((c) => `<h2 class="section ref-ch" data-ch="${esc(c.ch)}">Luku ${esc(c.ch)}${chapterName(c)}</h2>${c.items.map(refItem).join('')}`).join('')}</div>
   ${nav('mastery')}`;
 }
 function bindRefs() {
@@ -868,62 +878,70 @@ function bindForecast() {
 }
 
 // ---------- kertaussivut ----------
+// Yksi mallitehtävä: vaiheittain avautuva ratkaisu ja itsearvio.
+function exampleCard(t, ex, k, total, T) {
+  const sc = cs().selfChecks[selfKey(t.id, k)];
+  const title = total > 1 ? `Mallitehtävä ${k + 1}/${total}` : 'Mallitehtävä';
+  return `<section class="card review rv-example" data-ex="${k}"><div class="card-head"><h2>${esc(title)}${ex.title ? `: ${md(ex.title)}` : ''}</h2>${ex.source ? `<span class="muted">${esc(ex.source)}</span>` : ''}</div>
+    <div class="prompt">${md(ex.prompt, T)}</div>
+    ${ex.diagram ? renderDiagram(ex.diagram) : ''}
+    <ol class="rv-solution">${ex.steps.map((s, i) => `<li class="rv-step" data-step="${i}" ${i > 0 ? 'hidden' : ''}>${md(s, T)}</li>`).join('')}</ol>
+    ${ex.answer ? `<p class="rv-answer" hidden><b>${ex.checklist ? 'Vastauksessa pitää mainita' : 'Vastaus'}:</b> ${md(ex.answer, T)}</p>` : ''}
+    <div class="actions left"><button class="btn primary small" data-next>Näytä seuraava vaihe</button><button class="btn small" data-all>Näytä kaikki</button></div>
+    <div class="rv-self">
+      <p><b>Osasitko ratkaista tehtävän itse?</b> <span class="muted small">Ratkaise ensin paperilla ja vertaa sitten vaiheisiin.</span></p>
+      <div class="rv-self-btns" role="group" aria-label="Itsearvio">${[[1, '✓ Osasin'], [0.5, 'Osittain'], [0, 'En osannut']].map(([v, l]) => {
+        const on = sc && sc.day === store.today() && sc.score === v;
+        return `<button class="btn small${on ? ' primary' : ''}" data-self="${v}" aria-pressed="${on}">${l}</button>`;
+      }).join('')}</div>
+      <p class="muted small" data-selfmsg>${selfCheckMsg(t.id, k)}</p>
+    </div>
+  </section>`;
+}
 function viewReview(topicId) {
   const t = ctx.topics.find((x) => x.id === topicId);
   if (!t || !t.review) return null;
   const rv = t.review;
   const seen = new Set();
   const T = { terms: seen };
-  const ex = rv.example;
+  const examples = rv.examples || (rv.example ? [rv.example] : []);
   const topicRefs = allRefs().filter((r) => r.topic === t.id && r.kind !== 'Luku' && r.text);
   return `
   <header class="top slim"><a class="back" href="#/map">‹ Kartta</a><h1>${esc(t.name)}</h1><p class="muted">${esc(t.ref || '')} · kertaus</p></header>
   ${rv.summary?.length ? `<section class="card review"><div class="card-head"><h2>Tiivistelmä</h2></div><ul class="rv-list">${rv.summary.map((s) => `<li>${md(s, T)}</li>`).join('')}</ul></section>` : ''}
   ${(rv.strategies || []).map((s) => `<section class="card review"><div class="card-head"><h2>${esc(s.title)}</h2></div><ol class="rv-steps">${s.steps.map((x) => `<li>${md(x, T)}</li>`).join('')}</ol></section>`).join('')}
-  ${ex ? `<section class="card review rv-example"><div class="card-head"><h2>Mallitehtävä</h2>${ex.source ? `<span class="muted">${esc(ex.source)}</span>` : ''}</div>
-    <div class="prompt">${md(ex.prompt, T)}</div>
-    ${ex.diagram ? renderDiagram(ex.diagram) : ''}
-    <ol class="rv-solution">${ex.steps.map((s, i) => `<li class="rv-step" data-step="${i}" ${i > 0 ? 'hidden' : ''}>${md(s, T)}</li>`).join('')}</ol>
-    ${ex.answer ? `<p class="rv-answer" hidden><b>Vastaus:</b> ${md(ex.answer, T)}</p>` : ''}
-    <div class="actions left"><button class="btn primary small" id="nextStep">Näytä seuraava vaihe</button><button class="btn small" id="allSteps">Näytä kaikki</button></div>
-    <div class="rv-self">
-      <p><b>Osasitko ratkaista tehtävän itse?</b> <span class="muted small">Ratkaise ensin paperilla ja vertaa sitten vaiheisiin.</span></p>
-      <div class="rv-self-btns" role="group" aria-label="Itsearvio">${[[1, '✓ Osasin'], [0.5, 'Osittain'], [0, 'En osannut']].map(([v, l]) => {
-        const sc = cs().selfChecks[t.id];
-        const on = sc && sc.day === store.today() && sc.score === v;
-        return `<button class="btn small${on ? ' primary' : ''}" data-self="${v}" aria-pressed="${on}">${l}</button>`;
-      }).join('')}</div>
-      <p class="muted small" id="selfMsg">${selfCheckMsg(t.id)}</p>
-    </div>
-  </section>` : ''}
+  ${examples.map((ex, k) => exampleCard(t, ex, k, examples.length, T)).join('')}
   ${topicRefs.length ? `<section class="card review"><div class="card-head"><h2>Aiheen lauseet</h2><a class="muted small" href="#/refs/${esc(t.id)}">kaikki sivunumeroineen ›</a></div>
     <ul class="ref-list">${topicRefs.map((r) => `<li><button type="button" class="xref" data-ref="${esc(r.id)}">${esc(refLabel(r))}</button> ${esc(r.title)}${r.page ? ` <span class="muted small">s. ${r.page}</span>` : ''}</li>`).join('')}</ul></section>` : ''}
   <div class="actions"><button class="btn primary" data-practice="${esc(t.id)}">Harjoittele aihetta</button><a class="btn" href="#/map">Takaisin karttaan</a></div>
   ${nav('map')}`;
 }
 function bindReview(topicId) {
-  document.querySelectorAll('[data-self]').forEach((b) => b.addEventListener('click', () => {
-    recordSelfCheck(topicId, Number(b.dataset.self));
-    document.querySelectorAll('[data-self]').forEach((x) => {
-      const on = x === b;
-      x.classList.toggle('primary', on);
-      x.setAttribute('aria-pressed', String(on));
-    });
-    document.getElementById('selfMsg').innerHTML = selfCheckMsg(topicId);
-    if (navigator.vibrate && store.load().settings.vibrate) navigator.vibrate(15);
-  }));
   document.querySelectorAll('[data-practice]').forEach((b) => b.addEventListener('click', () => startPractice(b.dataset.practice)));
-  const steps = [...document.querySelectorAll('.rv-step')];
-  const answer = document.querySelector('.rv-answer');
-  const btn = document.getElementById('nextStep');
-  const done = () => { if (answer) answer.hidden = false; btn?.remove(); document.getElementById('allSteps')?.remove(); };
-  btn?.addEventListener('click', () => {
-    const next = steps.find((s) => s.hidden);
-    if (next) { next.hidden = false; next.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
-    if (!steps.some((s) => s.hidden)) done();
+  document.querySelectorAll('.rv-example').forEach((card) => {
+    const k = Number(card.dataset.ex);
+    card.querySelectorAll('[data-self]').forEach((b) => b.addEventListener('click', () => {
+      recordSelfCheck(topicId, k, Number(b.dataset.self));
+      card.querySelectorAll('[data-self]').forEach((x) => {
+        const on = x === b;
+        x.classList.toggle('primary', on);
+        x.setAttribute('aria-pressed', String(on));
+      });
+      card.querySelector('[data-selfmsg]').innerHTML = selfCheckMsg(topicId, k);
+      if (navigator.vibrate && store.load().settings.vibrate) navigator.vibrate(15);
+    }));
+    const steps = [...card.querySelectorAll('.rv-step')];
+    const answer = card.querySelector('.rv-answer');
+    const btn = card.querySelector('[data-next]');
+    const done = () => { if (answer) answer.hidden = false; btn?.remove(); card.querySelector('[data-all]')?.remove(); };
+    btn?.addEventListener('click', () => {
+      const next = steps.find((s) => s.hidden);
+      if (next) { next.hidden = false; next.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+      if (!steps.some((s) => s.hidden)) done();
+    });
+    card.querySelector('[data-all]')?.addEventListener('click', () => { steps.forEach((s) => { s.hidden = false; }); done(); });
+    if (steps.length <= 1) done();
   });
-  document.getElementById('allSteps')?.addEventListener('click', () => { steps.forEach((s) => { s.hidden = false; }); done(); });
-  if (steps.length <= 1) done();
 }
 
 // Näppäimistö: 1–4 valitsee, Enter jatkaa

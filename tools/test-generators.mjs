@@ -129,6 +129,27 @@ const oracles = {
   // ARMA: ACF ψ-painoista numeerisesti (riippumaton suljetusta kaavasta)
   rho: (o) => armaAcf(o.phi, o.theta, o.h)[o.h],
   gamma: (o) => { const psi = armaPsi(o.phi, o.theta); let s = 0; for (let j = 0; j + o.h < psi.length; j++) s += psi[j] * psi[j + o.h]; return o.s2 * s; },
+  // lineaarikombinaation x_t = Σ a_j w_{t-j} kovarianssi summaamalla kohinaindeksit suoraan
+  macov: (o) => {
+    const cov = (h) => { let c = 0; for (let i = 0; i < o.coefs.length; i++) for (let j = 0; j < o.coefs.length; j++) if (i === j + h) c += o.coefs[i] * o.coefs[j]; return c * o.s2; };
+    return o.corr ? cov(o.h) / cov(0) : cov(o.h);
+  },
+  // satunnaiskulku: x_t = Σ_{i≤t} ε_i, kovarianssi yhteisten indeksien lukumäärästä silmukalla
+  rwcov: (o) => {
+    let c = 0; for (let i = 1; i <= Math.min(o.s, o.t); i++) c += o.s2;
+    return o.corr ? c / Math.sqrt(o.s * o.s2 * o.t * o.s2) : c;
+  },
+  // PNS normaaliyhtälöistä liukuluvuilla
+  ols: (o) => {
+    const n = o.xs.length, sx = o.xs.reduce((a, b) => a + b, 0), sy = o.ys.reduce((a, b) => a + b, 0);
+    const sxx = o.xs.reduce((a, b) => a + b * b, 0), sxy = o.xs.reduce((a, x, i) => a + x * o.ys[i], 0);
+    const det = n * sxx - sx * sx;
+    const b0 = (sxx * sy - sx * sxy) / det, b1 = (n * sxy - sx * sy) / det;
+    return o.ask ? b1 : b0;
+  },
+  // Cochrane–Orcutt: ρ̂ PNS-regressiona ilman vakiota
+  co: (o) => { let a = 0, b = 0; for (let t = 1; t < o.e.length; t++) { a += o.e[t] * o.e[t - 1]; b += o.e[t - 1] ** 2; } return a / b; },
+  pacf: (o) => pacfFromAcf(armaAcf(o.phi, o.theta, o.h + 1), o.h)[o.h - 1],
   unif: (o) => { const l = -o.Q[o.x][o.x]; const ps = o.x === o.y ? 0 : o.Q[o.x][o.y] / l; return (l / o.Lam) * ps + (1 - l / o.Lam) * (o.x === o.y ? 1 : 0); },
 };
 const ORACLE_TOL = { eta: 2e-3 };
@@ -290,6 +311,18 @@ eq('Tentti 12/2023 T4d: 5 s', oracles.passQ({ Q: [[0, 0, 0], [0.2, -0.4, 0.2], [
 // Tentti 12/2022 T1(e)-(f): M4, poistumisaika tilasta 0 = 1/3
 eq('Tentti 12/2022 T1e: 1/3', 1 / 3, 1 / 3);
 // S&S Esimerkki 3.4: θ=0,5 -> ρ(1)=0,4
+// MS-C2128: vanhojen tenttien numeroarvot
+eq('Tentti 12/2024 T2c: ρ_100 kun φ=0,95', oracles.rho({ phi: [0.95], theta: [], h: 100 }), 0.95 ** 100, 1e-6);
+eq('Tentti 12/2024 T2c: ρ_100 ≈ 0,0059', Math.round(0.95 ** 100 * 1e4) / 1e4, 0.0059);
+eq('Tentti 12/2024 T3c: satunnaiskulun ρ_100, t=10000', oracles.rwcov({ s: 9900, t: 10000, s2: 1, corr: true }), Math.sqrt(0.99), 1e-12);
+eq('Tentti 12/2024 T3c: ≈ 0,9950', Math.round(Math.sqrt(0.99) * 1e4) / 1e4, 0.995);
+eq('Tentti 2/2026 T2c: MA(1) max ρ(1)=1/2 kun θ=1', oracles.rho({ phi: [], theta: [1], h: 1 }), 0.5, 1e-9);
+eq('Tentti 2/2026 T2c: MA(1) min ρ(1)=-1/2 kun θ=-1', oracles.rho({ phi: [], theta: [-1], h: 1 }), -0.5, 1e-9);
+eq('Tentti kuva T2a: θ ja 1/θ sama ACF', oracles.rho({ phi: [], theta: [0.4], h: 1 }), oracles.rho({ phi: [], theta: [2.5], h: 1 }), 1e-12);
+eq('Harjoitus 6.3: MA(1) φ22=-θ²/(1+θ²+θ⁴)', oracles.pacf({ phi: [], theta: [0.5], h: 2 }), -0.25 / (1 + 0.25 + 0.0625), 1e-9);
+eq('S&S Esim. 1.18: 3 pisteen liukuva keskiarvo ρ(1)=2/3', oracles.macov({ coefs: [1 / 3, 1 / 3, 1 / 3], h: 1, s2: 1, corr: true }), 2 / 3, 1e-12);
+eq('S&S Esim. 3.10: AR(2) ρ(1)=φ1/(1-φ2)', oracles.rho({ phi: [1.5, -0.75], theta: [], h: 1 }), 1.5 / 1.75, 1e-9);
+eq('Harjoitus 2.3d: φ:n luottamusväli 0,64 ± 1,96·√(1-0,64²)/10', 0.64 + 1.96 * Math.sqrt(1 - 0.64 ** 2) / 10, 0.7906, 1e-4);
 eq('S&S Esim. 3.4 MA(1) ρ(1)', armaAcf([], [0.5], 1)[1], 0.4, 1e-9);
 // S&S Esimerkki 3.5: θ=1/5, σ²=25 -> γ(0)=26, γ(1)=5
 eq('S&S Esim. 3.5 γ(0)', oracles.gamma({ phi: [], theta: [0.2], h: 0, s2: 25 }), 26, 1e-9);

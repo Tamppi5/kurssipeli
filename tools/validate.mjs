@@ -14,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import katex from '../vendor/katex/katex.mjs';
 import { splitMath, dollarCount, KATEX_OPTIONS } from '../lib/mathtext.js';
 import { setGlossary, linkTerms } from '../lib/glossary.js';
-import { setRefs, linkRefs, SECTION_PREFIX } from '../lib/refs.js';
+import { setRefs, linkRefs, findRefs, canonKind, SECTION_PREFIX } from '../lib/refs.js';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const errors = [];
@@ -117,7 +117,9 @@ for (const c of index.courses) {
   if (course.refs) {
     for (const [id, r] of Object.entries(course.refs)) {
       const w = `${c.id}/refs/${id}`;
-      if (!new RegExp(`^${SECTION_PREFIX}?\\d+\\.\\d+$`).test(id)) err(`${w}: avain on muotoa "9.7" tai "${SECTION_PREFIX}8.2"`);
+      const km = id.match(new RegExp(`^(?:${SECTION_PREFIX}|(\\p{L}+) )?\\d+\\.\\d+$`, 'u'));
+      if (!km) err(`${w}: avain on muotoa "9.7", "Määritelmä 3.7" tai "${SECTION_PREFIX}8.2"`);
+      else if (km[1] && (canonKind(km[1]) !== km[1] || km[1] !== r.kind)) err(`${w}: avaimen laji pitää olla kanoninen (Lause, Määritelmä, Ominaisuus, Esimerkki, Taulukko …) ja sama kuin kind`);
       if (!r.kind || !r.title) err(`${w}: kind ja title ovat pakollisia`);
       if (id.startsWith(SECTION_PREFIX) !== (r.kind === 'Luku')) err(`${w}: luvun avain alkaa merkillä ${SECTION_PREFIX} ja kind on "Luku"`);
       if (r.page !== undefined && !(Number.isInteger(r.page) && r.page > 0)) err(`${w}: page on positiivinen kokonaisluku`);
@@ -131,24 +133,21 @@ for (const c of index.courses) {
     for (const t of course.topics || []) {
       const rv = t.review || {};
       texts.push(...(rv.summary || []), ...(rv.strategies || []).flatMap((x) => x.steps || []));
-      if (rv.example) texts.push(rv.example.prompt, rv.example.answer, ...(rv.example.steps || []));
+      for (const ex of rv.examples || (rv.example ? [rv.example] : [])) texts.push(ex.prompt, ex.answer, ...(ex.steps || []));
     }
     const gsrc = path.join(root, 'generators', `${c.id}.js`);
     if (existsSync(gsrc)) texts.push(readFileSync(gsrc, 'utf8'));
     const missing = new Set();
-    const WORDS = /(?<![\p{L}\d])(Laus\p{L}*|Lemm\p{L}*|Esimerk\p{L}*|Lu[kv]u\p{L}*)\s+(\d+\.\d+(?:\s*(?:,|ja|tai|–|-)\s*\d+\.\d+)*)/gu;
     for (const t of texts) {
       for (const seg of splitMath(String(t || ''))) {
         if (seg.type !== 'text') continue;
-        for (const m of seg.value.matchAll(WORDS)) {
-          const pre = /^Lu[kv]u/u.test(m[1]) ? SECTION_PREFIX : '';
-          for (const n of m[2].match(/\d+\.\d+/g)) if (!course.refs[pre + n]) missing.add(`${m[1].startsWith('Lu') ? 'Luku' : m[1]} ${n}`);
-        }
+        for (const r of findRefs(seg.value)) if (!r.key) missing.add(`${r.word} ${r.num}`);
       }
     }
     if (missing.size) warnings.push(`${c.id}: ${missing.size} viittausta ilman refs-tiivistelmää (näkyvät tekstinä): ${[...missing].join(', ')}`);
     // varmistus: linkitys tuottaa painikkeen
-    if (!linkRefs('Lause ' + Object.keys(course.refs).find((k) => !k.startsWith(SECTION_PREFIX))).includes('data-ref')) err(`${c.id}: viittausten linkitys ei toimi`);
+    const k0 = Object.keys(course.refs).find((k) => !k.startsWith(SECTION_PREFIX));
+    if (k0 && !linkRefs(/\s/.test(k0) ? k0 : `Lause ${k0}`).includes('data-ref')) err(`${c.id}: viittausten linkitys ei toimi`);
   }
 
   // tentin rakenne (tenttiennuste)
@@ -174,11 +173,11 @@ for (const c of index.courses) {
       checkText(s.title, `${w} strategia ${i + 1}`);
       (s.steps || []).forEach((x, j) => checkText(x, `${w} strategia ${i + 1} vaihe ${j + 1}`));
     });
-    if (rv.example) {
-      const ex = rv.example;
-      if (!ex.prompt || !Array.isArray(ex.steps) || !ex.steps.length) err(`${w}: mallitehtävä vaatii prompt ja steps`);
-      [ex.prompt, ex.answer, ...(ex.steps || [])].forEach((x, j) => checkText(x, `${w} mallitehtävä ${j}`));
-    }
+    if (rv.example && rv.examples) err(`${w}: käytä joko example tai examples, ei molempia`);
+    (rv.examples || (rv.example ? [rv.example] : [])).forEach((ex, k) => {
+      if (!ex.prompt || !Array.isArray(ex.steps) || !ex.steps.length) err(`${w}: mallitehtävä ${k + 1} vaatii prompt ja steps`);
+      [ex.title, ex.prompt, ex.answer, ...(ex.steps || [])].forEach((x, j) => checkText(x, `${w} mallitehtävä ${k + 1} osa ${j}`));
+    });
   }
 
   // generaattorit
