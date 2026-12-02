@@ -459,3 +459,8 @@ details.others .o-w { display: block; color: var(--muted); font-size: 16px; }
 .ai-ok .ai-icon { color: var(--ok, #2e9d5b); }
 .ai-partial .ai-icon { color: #c98a12; }
 .ai-missing .ai-icon, .ai-wrong .ai-icon { color: var(--bad, #c0392b); }
+.ai-api-head { border-top: 1px dashed var(--line); padding-top: 12px; margin-top: 14px; }
+.ai-log .row { display: flex; align-items: center; justify-content: flex-start; gap: 8px; flex-wrap: wrap; }
+.ai-log .row > span:first-child { flex: none; min-width: 0; }
+.ai-pts { width: 5.5em; font-size: 16px; padding: 6px 8px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--card); color: inherit; }
+.ai-copy { font-size: 13px; }

@@ -925,12 +925,26 @@ function exampleCard(t, ex, k, total, T) {
 }
 
 // Tekoälyarvio mallitehtävälle: kuva paperiratkaisusta tai kirjoitettu vastaus.
+// Arviointipyyntö Claude-sovellukseen: kopioi pyyntö, liitä kuva sovelluksessa, kirjaa saadut pisteet.
+function chatBlock(ex) {
+  const max = ex.points || AI.DEFAULT_POINTS;
+  return `<div class="ai-chat">
+      <p><b>💬 Arvioi Claude-sovelluksessa</b> <span class="muted small">(${max} p, ei API-avainta)</span></p>
+      <div class="actions left"><button class="btn small" data-chatcopy>📋 Kopioi arviointipyyntö</button><button class="btn small" data-chatlog>Kirjaa pisteet</button></div>
+      <p class="muted small" data-chatinfo></p>
+      <textarea class="ai-text ai-copy" rows="6" readonly hidden></textarea>
+      <div class="ai-log" hidden>
+        <label class="row"><span>Claude antoi</span><input type="text" class="ai-pts" inputmode="decimal" autocomplete="off" placeholder="esim. 4,5"><span>/ ${max} p</span></label>
+        <div class="actions left"><button class="btn primary small" data-chatsave>Kirjaa</button></div>
+      </div>
+    </div>`;
+}
 function aiBlock(t, ex, k) {
-  if (!AI.hasKey()) return `<div class="rv-ai"><p class="muted small">🤖 Voit arvioittaa paperiratkaisusi tai kirjoitetun vastauksen tekoälyllä tenttipisteinä: lisää Claude API -avain <a href="#/settings">Asetuksissa</a>.</p></div>`;
+  if (!AI.hasKey()) return `<div class="rv-ai">${chatBlock(ex)}<p class="muted small">Pelin sisäinen arvio suoraan kuvasta onnistuu omalla Claude API -avaimella, jonka voit lisätä <a href="#/settings">Asetuksissa</a>.</p></div>`;
   const max = ex.points || AI.DEFAULT_POINTS;
   const last = cs().aiGrades?.[selfKey(t.id, k)];
-  return `<div class="rv-ai">
-      <p><b>🤖 Tekoälyarvio</b> <span class="muted small">(${max} p, kuten tentissä)</span></p>
+  return `<div class="rv-ai">${chatBlock(ex)}
+      <p class="ai-api-head"><b>🤖 Tekoälyarvio pelissä</b> <span class="muted small">(${max} p, API-avain)</span></p>
       <div class="actions left">
         <label class="btn small file">📷 Kuvaa ratkaisu<input type="file" accept="image/*" capture="environment" multiple hidden data-aiimg></label>
         <label class="btn small file">🖼️ Valitse kuvia<input type="file" accept="image/*" multiple hidden data-aiimg></label>
@@ -956,7 +970,41 @@ function aiResultHtml(r, old = false) {
     <p class="muted small">${esc(r.model || AI.MODEL)}${r.cost ? ` · noin ${r.cost.toFixed(2).replace('.', ',')} $` : ''} · tekoälyn arvio voi erehtyä, vertaa mallivastaukseen.</p>
   </div>`;
 }
+function refreshSelf(card, topicId, k) {
+  card.querySelectorAll('[data-self]').forEach((x) => { x.classList.remove('primary'); x.setAttribute('aria-pressed', 'false'); });
+  card.querySelector('[data-selfmsg]').innerHTML = selfCheckMsg(topicId, k);
+}
+function bindChat(card, topicId, k, ex) {
+  const box = card.querySelector('.ai-chat');
+  if (!box) return;
+  const max = ex.points || AI.DEFAULT_POINTS;
+  const info = box.querySelector('[data-chatinfo]'), copyTa = box.querySelector('.ai-copy');
+  const log = box.querySelector('.ai-log'), pts = box.querySelector('.ai-pts');
+  const showLog = () => { log.hidden = false; };
+  box.querySelector('[data-chatcopy]').addEventListener('click', async () => {
+    const text = AI.chatPrompt(ctx.data, ex);
+    try {
+      await navigator.clipboard.writeText(text);
+      copyTa.hidden = true;
+      info.textContent = 'Kopioitu. Liitä pyyntö Claude-sovellukseen, lisää kuva ratkaisustasi (tai kirjoita vastaus perään) ja lähetä. Kirjaa saamasi pisteet sitten tähän.';
+    } catch {
+      copyTa.value = text; copyTa.hidden = false; copyTa.focus(); copyTa.select();
+      info.textContent = 'Kopioi alla oleva teksti (valittu valmiiksi), liitä se Claude-sovellukseen ja lisää kuva ratkaisustasi.';
+    }
+    showLog();
+  });
+  box.querySelector('[data-chatlog]').addEventListener('click', () => { showLog(); pts.focus(); });
+  box.querySelector('[data-chatsave]').addEventListener('click', () => {
+    const v = Math.round(parseFloat(String(pts.value).replace(',', '.')) * 2) / 2;
+    if (!(v >= 0 && v <= max)) { info.textContent = `Anna pisteet väliltä 0–${max}.`; return; }
+    recordSelfCheck(topicId, k, v / max, { points: v, max });
+    refreshSelf(card, topicId, k);
+    info.textContent = `Kirjattu ${fmt1(v)} / ${max} p.`;
+    log.hidden = true; pts.value = '';
+  });
+}
 function bindAi(card, topicId, k, ex) {
+  bindChat(card, topicId, k, ex);
   const box = card.querySelector('.rv-ai');
   if (!box || !AI.hasKey()) return;
   const info = box.querySelector('[data-aiinfo]'), go = box.querySelector('[data-aigo]');
@@ -986,8 +1034,7 @@ function bindAi(card, topicId, k, ex) {
       const c = cs();
       (c.aiGrades ||= {})[selfKey(topicId, k)] = { day: store.today(), result: r };
       recordSelfCheck(topicId, k, r.max ? r.points / r.max : 0, { points: r.points, max: r.max });
-      card.querySelectorAll('[data-self]').forEach((x) => { x.classList.remove('primary'); x.setAttribute('aria-pressed', 'false'); });
-      card.querySelector('[data-selfmsg]').innerHTML = selfCheckMsg(topicId, k);
+      refreshSelf(card, topicId, k);
       info.textContent = '';
     } catch (e) {
       info.textContent = e.message;
