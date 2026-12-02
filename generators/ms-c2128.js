@@ -1310,20 +1310,510 @@ const cochraneOrcutt = withRetry((rng, level) => {
   });
 });
 
+// ============================================================
+// t3: Otoskeskiarvon ja φ:n luottamusvälit (harjoitukset 2.1 ja 2.3)
+// ============================================================
+const sampleCi = withRetry((rng, level) => {
+  if (level === 1 || level === 2) {
+    const ph = rng.pick([F(1, 2), F(-1, 2), F(1, 3), F(3, 5), F(1, 5), F(3, 4), F(-1, 3), F(2, 5)]);
+    const s2 = F(rng.pick([1, 4, 9]));
+    const V = s2.div(ONE.sub(ph).pow(2));
+    if (level === 1) {
+      const wr = [
+        fopt(s2.div(ONE.sub(ph.mul(ph))), 'Tämä on prosessin varianssi $\\gamma(0)$. Otoskeskiarvon varianssiin tarvitaan kaikkien autokovarianssien summa $\\sum_h\\gamma(h)$.', 'misread'),
+        fopt(s2.div(ONE.sub(ph)), 'Nimittäjässä on $(1-\\phi)^2$: $\\sum_h\\gamma(h)=\\sigma_w^2\\big(\\sum_j\\psi_j\\big)^2=\\sigma_w^2/(1-\\phi)^2$.', 'missing-square'),
+        fopt(s2, 'Riippumattomille havainnoille $V=\\sigma^2$, mutta autokorrelaatio muuttaa varianssia.', 'misread'),
+        fopt(s2.div(ONE.add(ph).pow(2)), 'Etumerkki: $\\sum_j\\phi^j=1/(1-\\phi)$.', 'sign'),
+      ];
+      const choices = buildChoices(rng, fopt(V), wr, 'nonneg');
+      return question({
+        topic: 't3', level,
+        prompt: `Lineaariprosessi $x_t=\\mu+\\sum_{j\\ge0}\\phi^jw_{t-j}$, $\\phi=${fr(ph)}$, $\\sigma_w^2=${fr(s2)}$. Otoskeskiarvolle $\\bar x\\approx N(\\mu,V/n)$. Laske $V=\\lim_n n\\,\\mathrm{var}(\\bar x)=\\sum_h\\gamma(h)$.`,
+        choices,
+        explain: `Harjoitus 2.1: $\\sum_h\\gamma(h)=\\sigma_w^2\\big(\\sum_j\\psi_j\\big)^2$. Tässä $\\sum_j\\phi^j=1/(1-\\phi)$, joten $V=\\sigma_w^2/(1-\\phi)^2=${fr(s2)}/(1-${fr(ph)})^2=${fr(V)}$.`,
+        ref: 'Luku 1.5', kind: 'nonneg',
+        oracle: { type: 'lrv', phi: [ph.toNumber()], theta: [], s2: s2.toNumber() },
+      });
+    }
+    const n = rng.pick([25, 100, 400]);
+    const se2 = V.div(n);
+    const se = F(Math.round(Math.sqrt(s2.toNumber())), 1).div(ONE.sub(ph).abs()).div(Math.sqrt(n));
+    need(se.mul(se).eq(se2), 'exact');
+    const wr = [
+      fopt(F(Math.round(Math.sqrt(s2.toNumber()))).div(Math.sqrt(n)), 'Käytit riippumattomien havaintojen kaavaa $\\sigma/\\sqrt n$.', 'misread'),
+      fopt(se2, 'Unohdit neliöjuuren: keskivirhe on $\\sqrt{V/n}$.', 'missing-sqrt'),
+      fopt(se.div(ONE.sub(ph).abs()), 'Neliöjuuri otetaan koko $V$:stä: $\\sqrt V=\\sigma/|1-\\phi|$.', 'misread'),
+      fopt(V.div(Math.sqrt(n)), 'Keskivirhe on $\\sqrt{V/n}$, ei $V/\\sqrt n$.', 'misread'),
+    ];
+    const choices = buildChoices(rng, fopt(se), wr, 'nonneg');
+    return question({
+      topic: 't3', level,
+      prompt: `Lineaariprosessi, jossa $\\psi_j=\\phi^j$, $\\phi=${fr(ph)}$ ja $\\sigma_w^2=${fr(s2)}$. Havaintoja on $n=${n}$. Laske otoskeskiarvon keskivirhe $\\sqrt{V/n}$, missä $V=\\sigma_w^2/(1-\\phi)^2$.`,
+      choices,
+      explain: `$V=${fr(s2)}/(1-${fr(ph)})^2=${fr(V)}$ ja $\\sqrt{V/n}=\\sqrt{${fr(V)}/${n}}=${fr(se)}$ (harjoitus 2.1).`,
+      ref: 'Luku 1.5', kind: 'nonneg',
+    });
+  }
+  if (level === 3 || level === 4) {
+    const n = rng.pick([50, 100, 200, 400]);
+    const r = rng.pick([0.3, 0.4, 0.5, 0.6, 0.64, 0.7, 0.8]);
+    const half = 1.96 * Math.sqrt((1 - r * r) / n);
+    const upper = level === 3;
+    const val = upper ? r + half : r - half;
+    const sg = upper ? 1 : -1;
+    const wr = [
+      dopt(r + sg * 1.96 / Math.sqrt(n), 3, 'Käytit valkoisen kohinan rajaa $1/\\sqrt n$. AR(1):lle $\\hat\\rho(1)$:n varianssi on $(1-\\phi^2)/n$.', 'misread'),
+      dopt(r + sg * 1.96 * (1 - r * r) / n, 3, 'Unohdit neliöjuuren: keskivirhe on $\\sqrt{(1-\\hat\\rho^2)/n}$.', 'missing-sqrt'),
+      dopt(r + sg * 1.96 * (1 - r * r) / Math.sqrt(n), 3, 'Neliöjuuri otetaan myös osoittajasta: $\\sqrt{1-\\hat\\rho^2}$.', 'missing-sqrt'),
+      dopt(r - sg * half, 3, 'Laskit välin toisen päätepisteen.', 'sign'),
+      dopt(r + sg * Math.sqrt((1 - r * r) / n), 3, 'Kerroin $1{,}96$ unohtui.', 'missing-factor'),
+    ];
+    const choices = buildChoices(rng, dopt(val, 3), wr, 'any');
+    return question({
+      topic: 't3', level,
+      prompt: `AR(1)-prosessista on $n=${n}$ havaintoa, ja $\\hat\\rho(1)=${dec(r, 2)}$. Koska $\\hat\\rho(1)\\approx N(\\phi,(1-\\phi^2)/n)$, laske $\\phi$:n 95 %:n luottamusvälin ${upper ? 'yläraja' : 'alaraja'}.`,
+      choices,
+      explain: `Harjoitus 2.3: $w_{11}=1-\\phi^2$, joten väli on $\\hat\\rho(1)\\pm1{,}96\\sqrt{(1-\\hat\\rho(1)^2)/n}=${dec(r, 2)}\\pm1{,}96\\sqrt{${dec(1 - r * r, 4)}/${n}}=${dec(r, 2)}\\pm${dec(half, 3)}$. ${upper ? 'Yläraja' : 'Alaraja'} on noin $${dec(val, 3)}$.`,
+      ref: 'Property 3.7', kind: 'any',
+    });
+  }
+  // level 5: montako havaintoa tarvitaan, jotta otos-ACF:n raja on c
+  const [c, n] = rng.pick([[F(1, 5), 100], [F(1, 10), 400], [F(2, 5), 25], [F(1, 4), 64], [F(1, 3), 36], [F(2, 15), 225]]);
+  const o = (v, why, tag) => ({ v, t: String(v), why, tag });
+  const wr = [
+    o(Math.round(2 / c.toNumber()), 'Ratkaise $2/\\sqrt n=c$: $n=(2/c)^2$, ei $2/c$.', 'missing-square'),
+    o(Math.round(1 / c.toNumber() ** 2), 'Raja on kaksi keskihajontaa: $2/\\sqrt n$, joten $n=4/c^2$.', 'one-sd'),
+    o(Math.round(4 / c.toNumber()), 'Neliö koskee myös $c$:tä: $n=4/c^2$.', 'missing-square'),
+    o(n * 2, 'Ratkaise $n=(2/c)^2$.', 'misread'),
+  ];
+  const choices = buildChoices(rng, o(n), wr, 'int');
+  return question({
+    topic: 't3', level,
+    prompt: `Montako havaintoa tarvitaan, jotta otos-ACF:n merkitsevyysraja $\\pm2/\\sqrt n$ on $\\pm${fr(c)}$?`,
+    choices,
+    explain: `$2/\\sqrt n=${fr(c)}$, joten $\\sqrt n=${fr(F(2).div(c))}$ ja $n=${n}$ (Property 1.2).`,
+    ref: 'Property 1.2', calcFirst: true, kind: 'int',
+  });
+});
+
+// ============================================================
+// t6: ARMA(1,1): ψ-painot ja ACF (Esimerkit 3.11 ja 3.14)
+// ============================================================
+const arma11 = withRetry((rng, level) => {
+  const ph = rng.pick(PHIS), th = rng.pick(THETAS);
+  need(!ph.eq(th.neg()), 'redundant');
+  const s2 = F(rng.int(1, 3));
+  const model = `x_t=${S(ph)}x_{t-1}+w_t${th.lt(ZERO) ? '-' : '+'}${S(th.abs())}w_{t-1}`;
+  const psi1 = ph.add(th);
+  if (level === 1 || level === 2) {
+    const j = level === 1 ? 1 : rng.int(2, 3);
+    const val = psi1.mul(ph.pow(j - 1));
+    const wr = [
+      fopt(psi1.pow(j), 'Kerroin $\\phi+\\theta$ tulee vain kerran; sen jälkeen jokainen askel kertoo $\\phi$:llä.', 'misread'),
+      fopt(psi1.mul(ph.pow(j)), 'Yksi potenssi liikaa: $\\psi_j=(\\phi+\\theta)\\phi^{j-1}$.', 'step-off'),
+      fopt(ph.pow(j), 'Tämä olisi AR(1):n paino. MA-osa lisää ensimmäiseen painoon termin $\\theta$.', 'ar-ma-mix'),
+      fopt(ph.mul(th).mul(ph.pow(j - 1)), 'Painot saadaan yhtälöstä $\\psi_j=\\phi\\psi_{j-1}+\\theta_j$: $\\psi_1=\\phi+\\theta$, ei $\\phi\\theta$.', 'misread'),
+      fopt(ph.sub(th).mul(ph.pow(j - 1)), 'Etumerkki: $\\psi(z)=(1+\\theta z)/(1-\\phi z)$ antaa $\\psi_1=\\phi+\\theta$.', 'sign'),
+    ];
+    const choices = buildChoices(rng, fopt(val), wr, 'any');
+    return question({
+      topic: 't6', level,
+      prompt: `Kausaalinen ARMA(1,1) $${model}$ kirjoitetaan muodossa $x_t=\\sum_{j\\ge0}\\psi_jw_{t-j}$. Laske $\\psi_{${j}}$.`,
+      choices,
+      explain: `Esimerkki 3.11: $\\phi(z)\\psi(z)=\\theta(z)$ antaa $\\psi_0=1$, $\\psi_1=\\phi+\\theta$ ja $\\psi_j=\\phi\\psi_{j-1}$, kun $j\\ge2$. Siis $\\psi_j=(\\phi+\\theta)\\phi^{j-1}$, ja $\\psi_{${j}}=${fr(val)}$.`,
+      ref: 'Esimerkki 3.11', kind: 'any',
+    });
+  }
+  const num = ONE.add(th.mul(ph)).mul(psi1), den = ONE.add(F(2).mul(th).mul(ph)).add(th.mul(th));
+  const r1 = num.div(den);
+  if (level === 3 || level === 4) {
+    const h = level === 3 ? 1 : 2;
+    const val = h === 1 ? r1 : r1.mul(ph);
+    const wr = h === 1 ? [
+      fopt(ph, 'Tämä on AR(1):n $\\rho(1)$. MA-osa muuttaa ensimmäistä autokorrelaatiota.', 'ar-ma-mix'),
+      fopt(th.div(ONE.add(th.mul(th))), 'Tämä on MA(1):n $\\rho(1)$; AR-osa puuttuu.', 'ar-ma-mix'),
+      fopt(psi1.div(ONE.add(th.mul(th))), 'Osoittajassa on $(1+\\theta\\phi)(\\phi+\\theta)$ ja nimittäjässä $1+2\\theta\\phi+\\theta^2$.', 'misread'),
+      fopt(psi1, 'Tämä on $\\psi_1$, ei autokorrelaatio.', 'misread'),
+    ] : [
+      fopt(r1.mul(r1), 'AR(1)-tyyppinen $\\rho(1)^2$ ei päde ARMA(1,1):lle: $\\rho(h)=\\phi\\rho(h-1)$, kun $h\\ge2$.', 'ar-order'),
+      fopt(ph.mul(ph), 'Tämä olisi AR(1):n $\\rho(2)$.', 'ar-ma-mix'),
+      fopt(ZERO, 'ARMA(1,1):n ACF ei katkea; vain MA(1):n katkeaa.', 'ar-ma-mix'),
+      fopt(r1.mul(th), 'Viiveestä 2 alkaen rekursiossa on vain AR-kerroin: $\\rho(2)=\\phi\\rho(1)$.', 'misread'),
+    ];
+    const choices = buildChoices(rng, fopt(val), wr, 'any');
+    return question({
+      topic: 't6', level,
+      prompt: `Kausaalinen ja kääntyvä ARMA(1,1) $${model}$. Laske $\\rho(${h})$.`,
+      choices,
+      explain: `Esimerkki 3.14 (myös harjoitus 3.4): $\\rho(1)=\\frac{(1+\\theta\\phi)(\\phi+\\theta)}{1+2\\theta\\phi+\\theta^2}=${fr(r1)}$ ja $\\rho(h)=\\phi\\rho(h-1)$, kun $h\\ge2$${h === 2 ? `, joten $\\rho(2)=${fr(val)}$` : ''}.`,
+      ref: 'Esimerkki 3.14', kind: 'any',
+      oracle: { type: 'rho', phi: [ph.toNumber()], theta: [th.toNumber()], h },
+    });
+  }
+  const val = s2.mul(den).div(ONE.sub(ph.mul(ph)));
+  const wr = [
+    fopt(s2.mul(ONE.add(th.mul(th))).div(ONE.sub(ph.mul(ph))), 'Unohdit ristitermin $2\\theta\\phi$: $\\gamma(0)=\\sigma_w^2\\sum_j\\psi_j^2=\\sigma_w^2\\big(1+(\\phi+\\theta)^2/(1-\\phi^2)\\big)$.', 'missing-term'),
+    fopt(s2.div(ONE.sub(ph.mul(ph))), 'Tämä on AR(1):n varianssi; MA-osa lisää varianssia.', 'ar-ma-mix'),
+    fopt(s2.mul(ONE.add(th.mul(th))), 'Tämä on MA(1):n varianssi.', 'ar-ma-mix'),
+    fopt(s2.mul(den), 'Unohdit jakaa tekijällä $1-\\phi^2$.', 'missing-factor'),
+  ];
+  const choices = buildChoices(rng, fopt(val), wr, 'nonneg');
+  return question({
+    topic: 't6', level,
+    prompt: `Kausaalinen ARMA(1,1) $${model}$, $\\sigma_w^2=${fr(s2)}$. Laske varianssi $\\gamma(0)$.`,
+    choices,
+    explain: `$\\gamma(0)=\\sigma_w^2\\sum_j\\psi_j^2=\\sigma_w^2\\Big(1+\\frac{(\\phi+\\theta)^2}{1-\\phi^2}\\Big)=\\sigma_w^2\\frac{1+2\\theta\\phi+\\theta^2}{1-\\phi^2}=${fr(val)}$ (Esimerkki 3.14, harjoitus 3.4).`,
+    ref: 'Esimerkki 3.14', kind: 'nonneg',
+    oracle: { type: 'gamma', phi: [ph.toNumber()], theta: [th.toNumber()], h: 0, s2: s2.toNumber() },
+  });
+});
+
+// ============================================================
+// t8: ARMA-ennusteet ja ennustevirheet (harjoitukset 4.2 ja 4.4)
+// ============================================================
+const forecast = withRetry((rng, level) => {
+  const ph = rng.pick(PHIS), th = rng.pick(THETAS);
+  need(!ph.eq(th.neg()), 'redundant');
+  const xn = F(rng.int(-6, 8)), wn = F(rng.int(-3, 3));
+  need(!xn.isZero() && !wn.isZero(), 'nz');
+  const s2 = F(rng.int(1, 4));
+  if (level === 1) {
+    const val = th.mul(wn);
+    const wr = [
+      fopt(th.mul(xn), 'Ennusteessa on menneen kohinan termi $\\theta w_n$, ei $\\theta x_n$.', 'ar-ma-mix'),
+      fopt(ZERO, 'Nolla on ennuste vasta, kun $m\\ge2$. Yhden askeleen ennusteessa $w_n$ on tunnettu.', 'one-step'),
+      fopt(wn, 'Unohdit kertoimen $\\theta$.', 'missing-factor'),
+      fopt(xn, 'Naiivi ennuste ei käytä mallia.', 'naive'),
+    ];
+    const choices = buildChoices(rng, fopt(val), wr, 'any');
+    return question({
+      topic: 't8', level,
+      prompt: `Kääntyvä MA(1) $x_t=w_t${th.lt(ZERO) ? '-' : '+'}${S(th.abs())}w_{t-1}$. Viimeinen havainto on $x_n=${fr(xn)}$ ja sen kohinatermi $w_n=${fr(wn)}$. Laske $x^n_{n+1}$.`,
+      choices,
+      explain: `$x_{n+1}=w_{n+1}+\\theta w_n$ ja $E(w_{n+1}\\mid\\text{menneisyys})=0$, joten $x^n_{n+1}=\\theta w_n=${fr(val)}$ (harjoitus 4.2).`,
+      ref: 'Luku 3.4', kind: 'any',
+    });
+  }
+  const model = `x_t=${S(ph)}x_{t-1}+w_t${th.lt(ZERO) ? '-' : '+'}${S(th.abs())}w_{t-1}`;
+  if (level === 2 || level === 3) {
+    const m = level === 2 ? 1 : rng.int(2, 3);
+    const one = ph.mul(xn).add(th.mul(wn));
+    const val = one.mul(ph.pow(m - 1));
+    const wr = [
+      fopt(ph.pow(m).mul(xn), 'Unohdit MA-termin $\\theta w_n$, joka vaikuttaa ensimmäiseen ennusteeseen.', 'missing-term'),
+      fopt(ph.pow(m).mul(xn).add(th.mul(wn)), m === 1 ? 'Etumerkki tai kerroin väärin.' : 'MA-termi $\\theta w_n$ kerrotaan myös $\\phi^{m-1}$:llä, koska se kulkee rekursion läpi.', 'misread'),
+      fopt(ph.mul(xn).sub(th.mul(wn)).mul(ph.pow(m - 1)), 'Etumerkki: $x_{n+1}=\\phi x_n+w_{n+1}+\\theta w_n$.', 'sign'),
+      fopt(th.mul(wn), 'AR-osa $\\phi x_n$ puuttuu.', 'missing-term'),
+      fopt(ph.add(th).mul(xn).mul(ph.pow(m - 1)), 'Kerroit havainnon $x_n$:llä myös MA-osan; MA-osa käyttää kohinaa $w_n$.', 'ar-ma-mix'),
+    ];
+    const choices = buildChoices(rng, fopt(val), wr, 'any');
+    return question({
+      topic: 't8', level,
+      prompt: `Kausaalinen ja kääntyvä ARMA(1,1) $${model}$. Havaittu $x_n=${fr(xn)}$ ja estimoitu $w_n^n=${fr(wn)}$. Laske ${m === 1 ? 'yhden askeleen' : `${m} askeleen`} ennuste $x^n_{n+${m}}$.`,
+      choices,
+      explain: `Harjoitus 4.4: $x^n_{n+1}=\\phi x_n+\\theta w^n_n=${fr(one)}$ ja $x^n_{n+m}=\\phi x^n_{n+m-1}$, kun $m\\ge2$. Siis $x^n_{n+${m}}=${fr(val)}$ (Esimerkki 3.22).`,
+      ref: 'Esimerkki 3.22', kind: 'any',
+    });
+  }
+  if (level === 4) {
+    const m = rng.int(2, 3);
+    const psi = [ONE, ...[...Array(m - 1).keys()].map((j) => ph.add(th).mul(ph.pow(j)))];
+    const val = s2.mul(fsum(psi.map((p) => p.mul(p))));
+    const wr = [
+      fopt(s2.mul(m), 'Oletit kaikki $\\psi_j=1$ (satunnaiskulku).', 'misread'),
+      fopt(s2.mul(fsum([...Array(m).keys()].map((j) => ph.pow(2 * j)))), 'Käytit AR(1):n painoja $\\phi^j$; ARMA(1,1):lle $\\psi_j=(\\phi+\\theta)\\phi^{j-1}$.', 'ar-ma-mix'),
+      fopt(s2.mul(fsum(psi)), 'Painot pitää korottaa toiseen: $\\sum\\psi_j^2$.', 'missing-square'),
+      fopt(s2, 'Tämä on yhden askeleen virhe.', 'one-step'),
+    ];
+    const choices = buildChoices(rng, fopt(val), wr, 'nonneg');
+    return question({
+      topic: 't8', level,
+      prompt: `Kausaalinen ARMA(1,1) $${model}$, $\\sigma_w^2=${fr(s2)}$. Laske ${m} askeleen ennusteen keskineliövirhe $P^n_{n+${m}}$.`,
+      choices,
+      explain: `$P^n_{n+m}=\\sigma_w^2\\sum_{j=0}^{m-1}\\psi_j^2$ (kaava 3.81), $\\psi_0=1$ ja $\\psi_j=(\\phi+\\theta)\\phi^{j-1}$. Harjoituksen 4.4 muodossa $\\sigma_w^2\\big[1+(\\phi+\\theta)^2(1-\\phi^{2(m-1)})/(1-\\phi^2)\\big]=${fr(val)}$.`,
+      ref: 'Esimerkki 3.22', kind: 'nonneg',
+      oracle: { type: 'msepsi', phi: [ph.toNumber()], theta: [th.toNumber()], m, s2: s2.toNumber() },
+    });
+  }
+  // level 5: katkaistun MA(1)-ennusteen virhe σ²(1+θ^{2n+2})
+  const n = rng.int(1, 3);
+  const val = s2.mul(ONE.add(th.pow(2 * n + 2)));
+  const wr = [
+    fopt(s2, 'Tämä on koko menneisyyteen perustuvan ennusteen virhe. Katkaisu lisää termin $\\theta^{2n+2}\\sigma_w^2$.', 'misread'),
+    fopt(s2.mul(ONE.add(th.mul(th))), 'Laskit prosessin varianssin $(1+\\theta^2)\\sigma_w^2$.', 'misread'),
+    fopt(s2.mul(ONE.add(th.pow(2 * n))), 'Eksponentti on $2n+2$: katkaisussa pois jää termi $(-\\theta)^{n+1}w_0$.', 'step-off'),
+    fopt(s2.mul(ONE.add(th.pow(n + 1))), 'Termi pitää korottaa toiseen: $\\theta^{2(n+1)}$.', 'missing-square'),
+  ];
+  const choices = buildChoices(rng, fopt(val), wr, 'nonneg');
+  return question({
+    topic: 't8', level,
+    prompt: `Kääntyvä MA(1) $x_t=w_t${th.lt(ZERO) ? '-' : '+'}${S(th.abs())}w_{t-1}$, $\\sigma_w^2=${fr(s2)}$. Katkaistu ennuste $x^n_{n+1}=-\\sum_{j=1}^n(-\\theta)^jx_{n+1-j}$ käyttää $n=${n}$ havaintoa. Laske sen keskineliövirhe.`,
+    choices,
+    explain: `Harjoitus 4.2: virhe on $w_{n+1}-(-\\theta)^{n+1}w_0$, joten $E(x_{n+1}-x^n_{n+1})^2=\\sigma_w^2(1+\\theta^{2n+2})=${fr(val)}$. Kun $n$ kasvaa, virhe lähestyy arvoa $\\sigma_w^2$.`,
+    ref: 'Luku 3.4', kind: 'nonneg',
+  });
+});
+
+// ============================================================
+// t9: Estimointi (Yule–Walker, ehdollinen PNS, Gauss–Newton)
+// ============================================================
+const estimation = withRetry((rng, level) => {
+  if (level === 1 || level === 2) {
+    const g0 = F(rng.int(2, 12)), g1 = F(rng.int(-9, 9), rng.pick([1, 2]));
+    need(!g1.isZero() && g1.abs().lt(g0), 'valid');
+    const r1 = g1.div(g0);
+    if (level === 1) {
+      const wr = [
+        fopt(g1, 'Kerroin on korrelaatio, ei kovarianssi: $\\hat\\phi=\\hat\\gamma(1)/\\hat\\gamma(0)$.', 'acf-vs-acvf'),
+        fopt(g0.div(g1), 'Suhde väärin päin.', 'inverse'),
+        fopt(r1.mul(r1), 'Yule–Walker AR(1):lle antaa suoraan $\\hat\\phi=\\hat\\rho(1)$.', 'misread'),
+        fopt(r1.neg(), 'Etumerkki väärin.', 'sign'),
+      ];
+      const choices = buildChoices(rng, fopt(r1), wr, 'any');
+      return question({
+        topic: 't9', level,
+        prompt: `AR(1)-mallin otosautokovarianssit ovat $\\hat\\gamma(0)=${fr(g0)}$ ja $\\hat\\gamma(1)=${fr(g1)}$. Laske Yule–Walker-estimaatti $\\hat\\phi$.`,
+        choices,
+        explain: `Yule–Walker (Määritelmä 3.10): $\\gamma(1)=\\phi\\gamma(0)$, joten $\\hat\\phi=\\hat\\gamma(1)/\\hat\\gamma(0)=\\hat\\rho(1)=${fr(r1)}$.`,
+        ref: 'Määritelmä 3.10', kind: 'any',
+      });
+    }
+    const val = g0.mul(ONE.sub(r1.mul(r1)));
+    const wr = [
+      fopt(g0, 'Kohinan varianssi on pienempi kuin prosessin varianssi: $\\hat\\sigma_w^2=\\hat\\gamma(0)(1-\\hat\\rho(1)^2)$.', 'misread'),
+      fopt(g0.mul(ONE.sub(r1)), 'Neliö unohtui: $1-\\hat\\rho(1)^2$.', 'missing-square'),
+      fopt(g0.sub(g1), 'Yule–Walker: $\\hat\\sigma_w^2=\\hat\\gamma(0)-\\hat\\phi\\hat\\gamma(1)$, ei $\\hat\\gamma(0)-\\hat\\gamma(1)$.', 'missing-factor'),
+      fopt(g0.mul(ONE.add(r1.mul(r1))), 'Etumerkki väärin.', 'sign'),
+    ];
+    const choices = buildChoices(rng, fopt(val), wr, 'nonneg');
+    return question({
+      topic: 't9', level,
+      prompt: `AR(1): $\\hat\\gamma(0)=${fr(g0)}$ ja $\\hat\\gamma(1)=${fr(g1)}$. Laske Yule–Walker-estimaatti $\\hat\\sigma_w^2$.`,
+      choices,
+      explain: `Määritelmä 3.10: $\\sigma_w^2=\\gamma(0)-\\phi\\gamma(1)$. Kun $\\hat\\phi=\\hat\\rho(1)=${fr(r1)}$, saadaan $\\hat\\sigma_w^2=\\hat\\gamma(0)(1-\\hat\\rho(1)^2)=${fr(val)}$.`,
+      ref: 'Määritelmä 3.10', kind: 'nonneg',
+    });
+  }
+  if (level === 3 || level === 5) {
+    // ehdollinen PNS AR(1):lle: φ̂ = Σ x_t x_{t-1} / Σ x_{t-1}²
+    const xs = Array.from({ length: 5 }, () => rng.pick([-3, -2, -1, 1, 2, 3, 4]));
+    const num = F(xs.slice(1).reduce((s, x, i) => s + x * xs[i], 0));
+    const den = F(xs.slice(0, -1).reduce((s, x) => s + x * x, 0));
+    const all = F(xs.reduce((s, x) => s + x * x, 0));
+    need(!num.isZero(), 'nz');
+    const val = num.div(den);
+    need(val.abs().lt(ONE), 'stationary');
+    if (level === 5) {
+      const p0 = rng.pick([F(0), F(1, 2), F(-1, 2), F(9, 10)]);
+      const wr = [
+        fopt(p0, 'Gauss–Newton ei pysy alkuarvossa: AR(1):ssä $w_t(\\phi)$ on lineaarinen, joten yksi askel vie suoraan minimiin.', 'misread'),
+        fopt(val.add(p0).div(2), 'Askel ei ole keskiarvo: $\\phi^{(1)}=\\phi^{(0)}-\\sum w_tu_t/\\sum u_t^2$, ja se on tarkasti PNS-estimaatti.', 'misread'),
+        fopt(num.div(all), 'Nimittäjä on $\\sum_{t=1}^nx_{t-1}^2$, ei kaikkien havaintojen neliösumma.', 'misread'),
+        fopt(val.neg(), 'Etumerkki väärin.', 'sign'),
+      ];
+      const choices = buildChoices(rng, fopt(val), wr, 'any');
+      return question({
+        topic: 't9', level,
+        prompt: `AR(1)-havainnot $x_0,\\dots,x_4=${xs.join(',\\ ')}$. Gauss–Newtonin iteraatio ehdolliselle neliösummalle $S_c(\\phi)=\\sum_{t=1}^4(x_t-\\phi x_{t-1})^2$ aloitetaan arvosta $\\phi^{(0)}=${fr(p0)}$. Mikä on $\\phi^{(1)}$?`,
+        choices,
+        explain: `Harjoitus 5.1: $w_t(\\phi)=x_t-\\phi x_{t-1}$ ja $u_t=\\partial w_t/\\partial\\phi=-x_{t-1}$. Siis $\\phi^{(1)}=\\phi^{(0)}+\\frac{\\sum(x_t-\\phi^{(0)}x_{t-1})x_{t-1}}{\\sum x_{t-1}^2}=\\frac{\\sum x_tx_{t-1}}{\\sum x_{t-1}^2}=\\frac{${fr(num)}}{${fr(den)}}=${fr(val)}$ alkuarvosta riippumatta: menetelmä suppenee yhdessä askeleessa.`,
+        ref: 'Esimerkki 3.31', kind: 'any',
+        oracle: { type: 'co', e: xs },
+      });
+    }
+    const wr = [
+      fopt(num.div(all), 'Nimittäjässä on vain viivästetyt arvot $x_0,\\dots,x_{n-1}$.', 'misread'),
+      fopt(den.div(num), 'Suhde väärin päin.', 'inverse'),
+      fopt(num.div(4), 'Laskit keskimääräisen tulon, et regressiokerrointa.', 'misread'),
+      fopt(val.neg(), 'Etumerkki väärin.', 'sign'),
+    ];
+    const choices = buildChoices(rng, fopt(val), wr, 'any');
+    return question({
+      topic: 't9', level,
+      prompt: `AR(1)-havainnot $x_0,\\dots,x_4=${xs.join(',\\ ')}$. Laske ehdollinen PNS-estimaatti, joka minimoi $S_c(\\phi)=\\sum_{t=1}^4(x_t-\\phi x_{t-1})^2$.`,
+      choices,
+      explain: `Derivoimalla $S_c'(\\phi)=-2\\sum x_{t-1}(x_t-\\phi x_{t-1})=0$, joten $\\hat\\phi=\\frac{\\sum x_tx_{t-1}}{\\sum x_{t-1}^2}=\\frac{${fr(num)}}{${fr(den)}}=${fr(val)}$. Ehdollisen neliösumman minimointi on sama kuin ehdollisen uskottavuuden maksimointi (harjoitus 5.1).`,
+      ref: 'Luku 3.5', kind: 'any',
+      oracle: { type: 'co', e: xs },
+    });
+  }
+  // level 4: Yule–Walker AR(2) ρ(1):stä ja ρ(2):sta
+  const r1 = F(rng.int(-7, 7), 10), r2v = F(rng.int(-6, 8), 10);
+  need(!r1.isZero(), 'r1');
+  const d = ONE.sub(r1.mul(r1));
+  const p1 = r1.mul(ONE.sub(r2v)).div(d), p2 = r2v.sub(r1.mul(r1)).div(d);
+  need(causalAR2([p1, p2]) && !p2.isZero(), 'causal');
+  const ask1 = rng.chance(0.5);
+  const val = ask1 ? p1 : p2;
+  const wr = ask1 ? [
+    fopt(r1, 'AR(1):n estimaatti $\\hat\\phi=\\hat\\rho(1)$ ei päde AR(2):lle.', 'ar-order'),
+    fopt(r1.mul(ONE.sub(r2v)), 'Unohdit nimittäjän $1-\\rho(1)^2$.', 'forgot-denominator'),
+    fopt(r1.mul(ONE.add(r2v)).div(d), 'Etumerkki: $\\phi_1=\\rho(1)(1-\\rho(2))/(1-\\rho(1)^2)$.', 'sign'),
+    fopt(p2, 'Laskit $\\phi_2$:n.', 'misread'),
+  ] : [
+    fopt(r2v, 'Tämä on $\\rho(2)$; $\\phi_2$ on osittaisautokorrelaatio $\\phi_{22}$.', 'acf-pacf-mix'),
+    fopt(r2v.sub(r1.mul(r1)), 'Unohdit nimittäjän $1-\\rho(1)^2$.', 'forgot-denominator'),
+    fopt(r1.mul(r1).sub(r2v).div(d), 'Etumerkki väärin.', 'sign'),
+    fopt(p1, 'Laskit $\\phi_1$:n.', 'misread'),
+  ];
+  const choices = buildChoices(rng, fopt(val), wr, 'any');
+  return question({
+    topic: 't9', level,
+    prompt: `AR(2)-mallille on estimoitu $\\hat\\rho(1)=${fr(r1)}$ ja $\\hat\\rho(2)=${fr(r2v)}$. Laske Yule–Walker-estimaatti $\\hat\\phi_${ask1 ? 1 : 2}$.`,
+    choices,
+    explain: `Yule–Walker: $\\rho(1)=\\phi_1+\\phi_2\\rho(1)$ ja $\\rho(2)=\\phi_1\\rho(1)+\\phi_2$. Ratkaisu: $\\hat\\phi_1=\\frac{\\hat\\rho(1)(1-\\hat\\rho(2))}{1-\\hat\\rho(1)^2}=${fr(p1)}$ ja $\\hat\\phi_2=\\frac{\\hat\\rho(2)-\\hat\\rho(1)^2}{1-\\hat\\rho(1)^2}=${fr(p2)}$ (Esimerkki 3.26).`,
+    ref: 'Määritelmä 3.10, Esimerkki 3.26', kind: 'any',
+  });
+});
+
+// ============================================================
+// t10: ARIMA-ennusteet ja kausimallit
+// ============================================================
+const arima = withRetry((rng, level) => {
+  const s2 = F(rng.int(1, 4));
+  if (level === 1 || level === 2) {
+    const d = F(rng.int(1, 5) * (rng.chance(0.3) ? -1 : 1), rng.pick([1, 2]));
+    const xn = F(rng.int(5, 40));
+    const m = rng.int(2, 6);
+    if (level === 1) {
+      const val = xn.add(d.mul(m));
+      const wr = [
+        fopt(xn, 'Ajautuma jatkuu ennusteessa: jokainen askel lisää $\\delta$:n.', 'forgot-mean'),
+        fopt(xn.add(d), 'Ajautuma kertyy $m$ kertaa.', 'one-step'),
+        fopt(d.mul(m), 'Ennuste lähtee viimeisestä havainnosta $x_n$.', 'misread'),
+        fopt(xn.mul(d).mul(m), 'Ajautuma lisätään, ei kerrota.', 'misread'),
+      ];
+      const choices = buildChoices(rng, fopt(val), wr, 'any');
+      return question({
+        topic: 't10', level,
+        prompt: `Satunnaiskulku ajautumalla $x_t=${fr(d)}+x_{t-1}+w_t$. Viimeinen havainto on $x_n=${fr(xn)}$. Laske ennuste $x^n_{n+${m}}$.`,
+        choices,
+        explain: `Esimerkki 3.37: $x^n_{n+1}=\\delta+x_n$ ja edelleen $x^n_{n+m}=m\\delta+x_n=${fr(val)}$. Toisin kuin stationaarisessa mallissa, ennuste ei palaa keskiarvoon.`,
+        ref: 'Esimerkki 3.37', kind: 'any',
+      });
+    }
+    const val = s2.mul(m);
+    const wr = [
+      fopt(s2, 'Tämä on yhden askeleen virhe. Satunnaiskulussa kaikki $\\psi_j=1$, joten virhe kasvaa lineaarisesti.', 'one-step'),
+      fopt(s2.mul(m * m), 'Painot ovat ykkösiä, joten summa on $m\\sigma_w^2$, ei $m^2\\sigma_w^2$.', 'misread'),
+      fopt(s2.mul(m - 1), 'Summassa on $m$ termiä ($j=0,\\dots,m-1$).', 'off-by-one'),
+    ];
+    const choices = buildChoices(rng, fopt(val), wr, 'nonneg');
+    return question({
+      topic: 't10', level,
+      prompt: `Satunnaiskulku ajautumalla $x_t=\\delta+x_{t-1}+w_t$, $\\sigma_w^2=${fr(s2)}$. Laske ${m} askeleen ennusteen keskineliövirhe $P^n_{n+${m}}$.`,
+      choices,
+      explain: `Esimerkki 3.37: $x_{n+m}=x_n+m\\delta+\\sum_{j=1}^mw_{n+j}$, joten $P^n_{n+m}=m\\sigma_w^2=${fr(val)}$. Virhe kasvaa rajatta, toisin kuin stationaarisella mallilla.`,
+      ref: 'Esimerkki 3.37', kind: 'nonneg',
+    });
+  }
+  if (level === 3) {
+    // IMA(1,1): P ≈ σ²(1 + (m−1)(1−λ)²)
+    const lam = rng.pick([F(1, 2), F(1, 3), F(2, 3), F(1, 4), F(3, 4), F(4, 5)]);
+    const m = rng.int(2, 5);
+    const val = s2.mul(ONE.add(F(m - 1).mul(ONE.sub(lam).pow(2))));
+    const wr = [
+      fopt(s2.mul(ONE.add(F(m - 1).mul(lam.mul(lam)))), 'ψ*-painot ovat $1-\\lambda$, eivät $\\lambda$.', 'misread'),
+      fopt(s2.mul(m), 'Tämä olisi satunnaiskulun virhe ($\\lambda=0$).', 'misread'),
+      fopt(s2.mul(ONE.add(ONE.sub(lam).pow(2))), 'Painoja $1-\\lambda$ on $m-1$ kappaletta.', 'step-off'),
+      fopt(s2.mul(ONE.add(F(m - 1).mul(ONE.sub(lam)))), 'Painot pitää korottaa toiseen.', 'missing-square'),
+    ];
+    const choices = buildChoices(rng, fopt(val), wr, 'nonneg');
+    return question({
+      topic: 't10', level,
+      prompt: `IMA(1,1) $x_t=x_{t-1}+w_t-${fr(lam)}w_{t-1}$, $\\sigma_w^2=${fr(s2)}$. Laske ennustevirheen likiarvo $P^n_{n+${m}}\\approx\\sigma_w^2\\sum_{j=0}^{m-1}\\psi_j^{*2}$.`,
+      choices,
+      explain: `$\\psi^*(z)=(1-\\lambda z)/(1-z)$ antaa $\\psi_0^*=1$ ja $\\psi_j^*=1-\\lambda$, kun $j\\ge1$. Siis $P^n_{n+m}\\approx\\sigma_w^2\\big(1+(m-1)(1-\\lambda)^2\\big)=${fr(val)}$ (harjoitus 5.4, Esimerkki 3.38).`,
+      ref: 'Esimerkki 3.38', kind: 'nonneg',
+    });
+  }
+  if (level === 4) {
+    // ARIMA(1,1,0): ψ*_j = (1−φ^{j+1})/(1−φ)
+    const ph = rng.pick(PHIS);
+    const j = rng.int(1, 3);
+    const val = ONE.sub(ph.pow(j + 1)).div(ONE.sub(ph));
+    const wr = [
+      fopt(ph.pow(j), 'Tämä olisi stationaarisen AR(1):n paino; differointi kumuloi painot: $\\psi_j^*=\\sum_{k=0}^j\\phi^k$.', 'ar-ma-mix'),
+      fopt(ONE, 'Tämä olisi satunnaiskulun paino ($\\phi=0$).', 'misread'),
+      fopt(ONE.sub(ph.pow(j)).div(ONE.sub(ph)), 'Summassa on $j+1$ termiä: $1+\\phi+\\dots+\\phi^j$.', 'off-by-one'),
+      fopt(ONE.add(ph.pow(j + 1)).div(ONE.add(ph)), 'Etumerkki: $\\psi^*(z)=1/((1-\\phi z)(1-z))$.', 'sign'),
+    ];
+    const choices = buildChoices(rng, fopt(val), wr, 'any');
+    return question({
+      topic: 't10', level,
+      prompt: `ARIMA(1,1,0) $(1-\\phi B)(1-B)x_t=w_t$, $\\phi=${fr(ph)}$. Laske ennustevirheen painon $\\psi_{${j}}^*$ arvo, kun $\\psi^*(z)=1/\\big((1-\\phi z)(1-z)\\big)$.`,
+      choices,
+      explain: `$\\psi^*(z)=\\sum_k\\phi^kz^k\\cdot\\sum_lz^l$, joten $\\psi_j^*=\\sum_{k=0}^j\\phi^k=\\frac{1-\\phi^{j+1}}{1-\\phi}=${fr(val)}$ (harjoitus 5.2d).`,
+      ref: 'Luku 3.7', kind: 'any',
+    });
+  }
+  // level 5: kausimallien ACF
+  if (rng.chance(0.5)) {
+    const Th = rng.pick(THETAS);
+    const s = rng.pick([4, 12]);
+    const askS = rng.chance(0.6);
+    const val = askS ? Th.div(ONE.add(Th.mul(Th))) : ZERO;
+    const h = askS ? s : rng.pick([1, s - 1, s + 1, 2 * s]);
+    const wr = askS ? [
+      fopt(Th, 'Unohdit nimittäjän $1+\\Theta^2$.', 'forgot-denominator'),
+      fopt(ZERO, 'Kausi-MA:n ACF on nollasta poikkeava viiveellä $s$.', 'misread'),
+      fopt(Th.mul(Th).div(ONE.add(Th.mul(Th))), 'Osoittajassa on $\\Theta$, ei $\\Theta^2$.', 'misread'),
+      fopt(Th.div(ONE.add(Th)), 'Nimittäjä on $1+\\Theta^2$.', 'wrong-denominator'),
+    ] : [
+      fopt(Th.div(ONE.add(Th.mul(Th))), `Kausi-MA(1):n ACF on nollasta poikkeava vain viiveellä $s=${s}$.`, 'misread'),
+      fopt(Th, 'Vain viive $s$ jakaa kohinatermin.', 'misread'),
+      fopt(Th.pow(2), 'MA-mallin ACF katkeaa; geometrista vaimenemista ei ole.', 'ar-ma-mix'),
+    ];
+    const choices = buildChoices(rng, fopt(val), wr, 'any');
+    return question({
+      topic: 't10', level,
+      prompt: `Kausi-MA(1) $x_t=w_t${Th.lt(ZERO) ? '-' : '+'}${S(Th.abs())}w_{t-${s}}$ eli ARIMA$(0,0,0)\\times(0,0,1)_{${s}}$. Laske $\\rho(${h})$.`,
+      choices,
+      explain: `Kuten MA(1):ssä, mutta viive on $s$: $\\gamma(0)=(1+\\Theta^2)\\sigma_w^2$, $\\gamma(s)=\\Theta\\sigma_w^2$ ja muut ovat nollia. Siis $\\rho(${s})=\\Theta/(1+\\Theta^2)$ ja $\\rho(${h})=${fr(val)}$ (Taulukko 3.2, harjoitus 6.2).`,
+      ref: 'Taulukko 3.2', kind: 'any',
+      oracle: { type: 'rho', phi: [], theta: [...Array(s - 1).fill(0), Th.toNumber()], h },
+    });
+  }
+  const Ph = rng.pick([F(1, 2), F(-1, 2), F(2, 3), F(3, 4), F(4, 5), F(-3, 4)]);
+  const s = 12, k = rng.int(1, 3);
+  const val = Ph.pow(k);
+  const wr = [
+    fopt(Ph.pow(k * s), 'Viiveellä $ks$ korrelaatio on $\\Phi^k$, ei $\\Phi^{ks}$: kausi-AR etenee kausiaskelin.', 'misread'),
+    fopt(Ph.mul(k), 'Potenssi, ei monikerta: $\\rho(12k)=\\Phi^k$.', 'linear-growth'),
+    fopt(ZERO, 'Kausi-AR:n ACF ei katkea vaan vaimenee kausiviiveillä.', 'ar-ma-mix'),
+    fopt(Ph.pow(k + 1), 'Yksi potenssi liikaa.', 'step-off'),
+  ];
+  const choices = buildChoices(rng, fopt(val), wr, 'any');
+  const phiArr = Array(s).fill(0); phiArr[s - 1] = Ph.toNumber();
+  return question({
+    topic: 't10', level,
+    prompt: `Kausi-AR(1) $x_t=${S(Ph)}x_{t-12}+w_t$ eli ARIMA$(0,0,0)\\times(1,0,0)_{12}$. Laske $\\rho(${12 * k})$.`,
+    choices,
+    explain: `Esimerkki 3.42: $\\rho(12k)=\\Phi^k$ ja muilla viiveillä ACF on nolla. Tässä $\\rho(${12 * k})=(${fr(Ph)})^{${k}}=${fr(val)}$.`,
+    ref: 'Esimerkki 3.42', kind: 'any',
+    oracle: { type: 'rho', phi: phiArr, theta: [], h: 12 * k },
+  });
+});
+
 export const generators = [
   { id: 'white-noise', topic: 't1', title: 'Valkoinen kohina ja kovarianssit', generate: whiteNoise },
   { id: 'random-walk', topic: 't2', title: 'Satunnaiskulku', generate: randomWalk },
   { id: 'sample-acf', topic: 't3', title: 'Otos-ACF:n rajat', generate: sampleAcf },
+  { id: 'sample-ci', topic: 't3', title: 'Luottamusvälit', generate: sampleCi },
   { id: 'ols', topic: 't4', title: 'PNS ja regressorien muunnos', generate: ols },
   { id: 'differencing', topic: 't4', title: 'Differointi', generate: differencing },
   { id: 'ar1', topic: 't5', title: 'AR(1)', generate: ar1 },
   { id: 'ma1', topic: 't5', title: 'MA(1)', generate: ma1 },
   { id: 'arma-causal', topic: 't6', title: 'Kausaalisuus ja kääntyvyys', generate: armaCausal },
   { id: 'ar2', topic: 't6', title: 'AR(2): juuret, ehdot ja ACF', generate: ar2 },
+  { id: 'arma11', topic: 't6', title: 'ARMA(1,1): ψ-painot ja ACF', generate: arma11 },
   { id: 'acf-identify', topic: 't7', title: 'Mallin tunnistus ACF/PACF', generate: acfIdentify },
   { id: 'pacf', topic: 't7', title: 'PACF:n arvot', generate: pacf },
   { id: 'ar1-forecast', topic: 't8', title: 'AR(1)-ennuste', generate: ar1Forecast },
+  { id: 'forecast', topic: 't8', title: 'ARMA-ennusteet', generate: forecast },
+  { id: 'estimation', topic: 't9', title: 'Estimointi', generate: estimation },
   { id: 'cochrane-orcutt', topic: 't10', title: 'Cochrane–Orcutt', generate: cochraneOrcutt },
+  { id: 'arima', topic: 't10', title: 'ARIMA-ennusteet ja kausimallit', generate: arima },
 ];
 
 export const errorLabels = {

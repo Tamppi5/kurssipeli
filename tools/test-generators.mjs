@@ -150,6 +150,10 @@ const oracles = {
   // Cochrane–Orcutt: ρ̂ PNS-regressiona ilman vakiota
   co: (o) => { let a = 0, b = 0; for (let t = 1; t < o.e.length; t++) { a += o.e[t] * o.e[t - 1]; b += o.e[t - 1] ** 2; } return a / b; },
   pacf: (o) => pacfFromAcf(armaAcf(o.phi, o.theta, o.h + 1), o.h)[o.h - 1],
+  // pitkän aikavälin varianssi Σγ(h) = σ²(Σψ)² ψ-painoista
+  lrv: (o) => o.s2 * armaPsi(o.phi, o.theta).reduce((a, b) => a + b, 0) ** 2,
+  // m askeleen ennustevirhe ψ-painoista
+  msepsi: (o) => o.s2 * armaPsi(o.phi, o.theta, o.m).reduce((a, b) => a + b * b, 0),
   unif: (o) => { const l = -o.Q[o.x][o.x]; const ps = o.x === o.y ? 0 : o.Q[o.x][o.y] / l; return (l / o.Lam) * ps + (1 - l / o.Lam) * (o.x === o.y ? 1 : 0); },
 };
 const ORACLE_TOL = { eta: 2e-3 };

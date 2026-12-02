@@ -12,7 +12,7 @@ Mukana olevat kurssit:
 | Kurssi | Käsitekysymyksiä | Generaattoreita | Aiheita |
 |---|---|---|---|
 | MS-C2111 Stochastic Processes | 93 | 24 | 11 |
-| MS-C2128 Prediction and Time Series Analysis | 26 | 7 | 5 |
+| MS-C2128 Prediction and Time Series Analysis | 76 | 18 | 10 |
 
 ---
 
@@ -87,7 +87,7 @@ Jokaisella kurssilla on oma osoite (esim. `https://tamppi5.github.io/kurssipeli/
 
 * **Kysymys:** 4 vaihtoehtoa, joista täsmälleen yksi on oikein. Järjestys sekoitetaan joka kerta. Laskutehtävissä (`calcFirst`) vaihtoehdot ovat piilossa, kunnes painat *Näytä vaihtoehdot*.
 * **Palaute heti:** tuomio, selitys valitsemasi väärän vaihtoehdon virheestä, perustelu, viite materiaaliin, *Miksi muut vaihtoehdot ovat väärin* ja *Ilmoita virheellinen kysymys*. Puhelin värisee, ja värinän voi kytkeä pois asetuksista.
-* **Klikattavat käsitteet:** kysymyksissä ja selityksissä pisteviivalla alleviivatut käsitteet avaavat lyhyen määritelmän, englanninkielisen termin ja viitteen materiaaliin. Peli säilyy taustalla. MS-C2111:ssä on 43 ja MS-C2128:ssa 20 käsitettä.
+* **Klikattavat käsitteet:** kysymyksissä ja selityksissä pisteviivalla alleviivatut käsitteet avaavat lyhyen määritelmän, englanninkielisen termin ja viitteen materiaaliin. Peli säilyy taustalla. MS-C2111:ssä on 43 ja MS-C2128:ssa 33 käsitettä.
 * **Näppäimistö:** `1–4` valitsee vaihtoehdon. `Enter` näyttää vaihtoehdot tai jatkaa. Koeharjoituksessa `←`/`→` siirtää kysymyksestä toiseen.
 * **Eteneminen:** kurssi → maailmat (aiheet) → tasot 1–5 ja loppuvastus (♛). Tasolla on 8 kysymystä ja loppuvastuksessa 10. Tähdet: 60 % = ★, 80 % = ★★, 100 % = ★★★. Seuraava taso aukeaa kahdella tähdellä. Asetuksista voi avata kaikki tasot.
 * **Vaikeus 1–5:** (1) määritelmät, (2) lauseiden ehdot, (3) yksivaiheiset laskut, (4) monivaiheiset laskut, (5) tenttitason ansat. Vanhat 1–3-tasoiset pakat muunnetaan automaattisesti (1→1, 2→3, 3→5).
@@ -239,7 +239,7 @@ tools/      validate.mjs · test-generators.mjs · build-sw.mjs · make-icons.mj
 
 ## 8. Huomioita sisällöstä
 
-* **Viitteet.** MS-C2111:n viitteet (Lause, Esimerkki, kaava) ovat monisteen *Leskelä & Peltola, Lectures on Stochastic processes* (26.11.2025) numeroinnin mukaisia. MS-C2128:n viitteet ovat kurssikansion Shumway & Stoffer -PDF:n (**3. painos**) mukaisia. Kurssi käyttää vuoden 2025 painosta, joten numerot voivat poiketa.
+* **Viitteet.** MS-C2111:n viitteet (Lause, Esimerkki, kaava) ovat monisteen *Leskelä & Peltola, Lectures on Stochastic processes* (26.11.2025) numeroinnin mukaisia. MS-C2128:n viitteet ovat kurssikirjan *Shumway & Stoffer, Time Series Analysis and Its Applications*, **5. painos** (2025), numeroinnin ja sivujen mukaisia. Kirjassa määritelmillä, ominaisuuksilla (Property) ja esimerkeillä on omat numerointinsa, joten viittausavaimet ovat muotoa "Määritelmä 3.7" ja "Ominaisuus 3.7". MS-C2128:n tenttipainot perustuvat neljään vanhaan tenttiin (12/2024, kuvan tentti, 2/2026 ja 4/2026), ja jokainen tenttitehtävä on kertaussivulla mallivastauksena.
 * **Pakat ovat Clauden kirjoittamia.** Valmista `ms-c2111.json`-pakkaa ei ollut kansiossa, joten molemmat pakat on kirjoitettu suoraan materiaalista. Generaattorit on testattu kattavasti, mutta käsitekysymykset kannattaa tarkistaa toisella mallilla (liite B) ja ilmoittaa virheet pelin *Ilmoita*-painikkeella.
 * **Vanhat tentit.** MS-C2111:n kuusi tenttiä (7.12.2022, 22.2.2023, 13.12.2023, 11.12.2024, 19.2.2025 ja 10.12.2025) on käyty läpi, ja niiden toistuville tehtävätyypeille on omat generaattorit:
   * `matrix-classify`: mitkä matriisit ovat siirtymä- tai generaattorimatriiseja, ja millä on yksikäsitteinen tasapaino tai alkutilasta riippumaton raja
