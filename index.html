@@ -25,6 +25,19 @@
   <noscript><p class="boot-error">Kurssipeli tarvitsee JavaScriptin.</p></noscript>
   <script>
     // file://-osoitteesta ES-moduulit ja sisältötiedostot eivät lataudu: näytetään ohje.
+    // Päivitysvarmistus, joka ei riipu välimuistissa olevasta app.js:stä: tarkista service workerin päivitys
+    // ja lataa sivu kerran uudelleen, kun uusi versio ottaa sivun hallintaansa.
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.getRegistrations().then(function (rs) { rs.forEach(function (r) { r.update().catch(function () {}); }); });
+      var hadController = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (!hadController || window.__kpNoAutoReload) return;
+        if (sessionStorage.getItem('kp-reloaded') === '1') return;
+        sessionStorage.setItem('kp-reloaded', '1');
+        location.reload();
+      });
+      window.addEventListener('load', function () { setTimeout(function () { sessionStorage.removeItem('kp-reloaded'); }, 10000); });
+    }
     if (location.protocol === 'file:') {
       document.getElementById('app').innerHTML =
         '<div class="boot-error"><h1>Käynnistä palvelimen kautta</h1>' +

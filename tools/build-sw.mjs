@@ -73,8 +73,11 @@ const VERSION = '${version}';
 const CACHE = 'kurssipeli-' + VERSION;
 const ASSETS = ${JSON.stringify(['./', ...courses.map((c) => `${c.id}/`), ...files], null, 2)};
 
+// Uusi versio otetaan käyttöön heti (skipWaiting + clients.claim), ja tiedostot haetaan ohi HTTP-välimuistin,
+// jotta vanhan ja uuden version tiedostot eivät sekoitu (esim. vanha engine.js uudella kurssisivulla).
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)));
+  self.skipWaiting();
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))));
 });
 
 self.addEventListener('activate', (event) => {

@@ -1,6 +1,6 @@
 // GENEROITU: node tools/build-sw.mjs – älä muokkaa käsin.
 // Välimuisti ensin: kaikki tiedostot tallennetaan asennuksessa, joten peli toimii lentokonetilassa.
-const VERSION = '15137811d65f';
+const VERSION = '29364d3e4bdc';
 const CACHE = 'kurssipeli-' + VERSION;
 const ASSETS = [
   "./",
@@ -62,8 +62,11 @@ const ASSETS = [
   "ms-c2128/manifest.webmanifest"
 ];
 
+// Uusi versio otetaan käyttöön heti (skipWaiting + clients.claim), ja tiedostot haetaan ohi HTTP-välimuistin,
+// jotta vanhan ja uuden version tiedostot eivät sekoitu (esim. vanha engine.js uudella kurssisivulla).
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)));
+  self.skipWaiting();
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))));
 });
 
 self.addEventListener('activate', (event) => {

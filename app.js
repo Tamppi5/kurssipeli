@@ -791,6 +791,7 @@ const VIEWS = {
   review: [viewReview, bindReview],
 };
 function render() {
+  window.__kpNoAutoReload = location.hash.startsWith('#/play');
   const [route, arg] = (location.hash.replace(/^#\//, '') || 'home').split('?')[0].split('/');
   const [view, bind] = VIEWS[route] || VIEWS.home;
   if (route !== 'play') clearInterval(examTimer);
@@ -993,6 +994,15 @@ function viewCourseList() {
   <p class="muted small">Puhelimen aloitusnäytölle: avaa kurssi ja valitse selaimen valikosta <i>Lisää Koti-valikkoon</i>. Kurssin osoite on muotoa <code>${esc(new URL('kurssikoodi/', ROOT_URL).href)}</code>.</p>`;
 }
 
+// Poistaa service workerit ja välimuistit (ei localStoragea) ja lataa sivun uudelleen.
+async function clearCacheAndReload() {
+  try {
+    for (const r of (await navigator.serviceWorker?.getRegistrations()) || []) await r.unregister();
+    for (const k of await caches.keys()) await caches.delete(k);
+  } catch (e) { console.warn(e); }
+  location.reload();
+}
+
 async function boot() {
   try {
     index = await E.loadIndex();
@@ -1002,7 +1012,8 @@ async function boot() {
     render();
   } catch (e) {
     console.error(e);
-    $app.innerHTML = `<div class="boot-error"><h1>Lataus epäonnistui</h1><p>${esc(e.message)}</p><p>Käynnistä peli palvelimen kautta (esim. <code>python3 -m http.server</code>) ja avaa <code>http://localhost:8000</code>.</p></div>`;
+    $app.innerHTML = `<div class="boot-error"><h1>Lataus epäonnistui</h1><p>${esc(e.message)}</p><p>Jos peli toimi aiemmin, selaimessa on todennäköisesti vanha versio välimuistissa. Edistymisesi säilyy.</p><p><button class="btn primary" id="clearCache">Tyhjennä välimuisti ja lataa uudelleen</button></p><p class="muted small">Paikallisesti: käynnistä peli palvelimen kautta (esim. <code>python3 -m http.server</code>).</p></div>`;
+    document.getElementById('clearCache').onclick = clearCacheAndReload;
   }
 }
 
@@ -1015,7 +1026,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
           const bar = document.createElement('div');
           bar.className = 'toast show update';
           bar.innerHTML = 'Uusi sisältö saatavilla. <button class="link">Päivitä</button>';
-          bar.querySelector('button').onclick = () => { updateRequested = true; nw.postMessage('skipWaiting'); };
+          bar.querySelector('button').onclick = () => { if (nw.state === 'activated') location.reload(); else { updateRequested = true; nw.postMessage('skipWaiting'); } };
           document.body.appendChild(bar);
         }
       });
