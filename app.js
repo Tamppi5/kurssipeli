@@ -416,6 +416,7 @@ function feedbackHtml(item, chosen, verdict, seen = new Set()) {
     ${(ok ? q.choices.filter((c) => !c.ok) : others).length ? `<details class="others"><summary>Miksi muut vaihtoehdot ovat väärin</summary><ul>
       ${(ok ? q.choices.filter((c) => !c.ok) : others).map((c) => `<li><span class="o-t">${md(c.t)}</span><span class="o-w">${md(c.why, T)}</span></li>`).join('')}
     </ul></details>` : ''}
+    ${!ok ? explainBtn(0) : ''}
     <button class="link small" id="report">Ilmoita virheellinen kysymys</button>
   </section>`;
 }
@@ -474,6 +475,7 @@ function bindPlay() {
   const rv = document.getElementById('reveal');
   if (rv) rv.onclick = () => { s.revealed = true; render(); };
   document.getElementById('next')?.addEventListener('click', next);
+  bindExplain(document, () => ({ q: s.queue[s.i].q, choice: s.queue[s.i].q.choices[s.chosen] }));
   document.getElementById('quit').onclick = () => {
     if (s.mode === 'challenge' && s.results.length) { finish(); return; }
     if (s.results.length && !confirm('Lopetetaanko kesken? Edistyminen tästä kerrasta ei tallennu tähtinä.')) return;
@@ -514,13 +516,14 @@ function snippet(text, max = 150) {
 function reviewList(results) {
   const wrong = results.filter((r) => !r.ok && !r.retry);
   if (!wrong.length) return '<p class="muted center">Ei yhtään virhettä. 👏</p>';
-  return `<h2 class="section">Väärin menneet</h2><ol class="review">${wrong.map((r) => {
+  return `<h2 class="section">Väärin menneet</h2><ol class="review">${wrong.map((r, wi) => {
     const q = r.item.q;
     const correct = q.choices.find((c) => c.ok);
     return `<li><details><summary>${md(snippet(q.prompt))}</summary>
       ${q.diagram ? renderDiagram(q.diagram) : ''}${q.plot ? renderPlot(q.plot) : ''}
       ${r.choice ? `<p class="why-chosen"><b>Vastasit:</b> ${md(r.choice.t)} – ${md(r.choice.why)}</p>` : '<p class="why-chosen"><b>Jäi vastaamatta.</b></p>'}
       <p><b>Oikein:</b> ${md(correct.t)}</p><p>${md(q.explain, { terms: new Set() })}</p>${q.ref ? `<p class="ref">📖 ${md(q.ref)}</p>` : ''}
+      ${explainBtn(wi)}
     </details></li>`;
   }).join('')}</ol>`;
 }
@@ -560,6 +563,8 @@ function viewResult() {
 }
 function bindResult() {
   const r = lastResult;
+  const wrong = r.results.filter((x) => !x.ok && !x.retry);
+  bindExplain(document, (i) => ({ q: wrong[i].item.q, choice: wrong[i].choice }));
   document.getElementById('home').onclick = () => go('home');
   document.getElementById('nextLevel')?.addEventListener('click', () => startLevel(r.next));
   document.getElementById('again')?.addEventListener('click', () => startLevel(r.slot));
@@ -925,6 +930,29 @@ function exampleCard(t, ex, k, total, T) {
 }
 
 // Tekoälyarvio mallitehtävälle: kuva paperiratkaisusta tai kirjoitettu vastaus.
+// Kopioi tekstin leikepöydälle; jos selain ei salli, näyttää sen valittuna tekstikentässä (ta).
+async function copyOrShow(text, ta, info, okMsg, fallbackMsg) {
+  try {
+    await navigator.clipboard.writeText(text);
+    ta.hidden = true; info.textContent = okMsg;
+  } catch {
+    ta.value = text; ta.hidden = false; ta.focus(); ta.select();
+    info.textContent = fallbackMsg;
+  }
+}
+// Selitä lisää: väärän vastauksen jälkeen kopioitava pyyntö Claude-sovellukseen.
+const explainBtn = (i) => `<div class="ai-explain"><button class="btn small" data-explain="${i}">💬 Selitä lisää</button>
+    <p class="muted small" data-explaininfo></p><textarea class="ai-text ai-copy" rows="6" readonly hidden></textarea></div>`;
+function bindExplain(root, getQ) {
+  root.querySelectorAll('[data-explain]').forEach((b) => b.addEventListener('click', () => {
+    const box = b.closest('.ai-explain');
+    const { q, choice } = getQ(Number(b.dataset.explain));
+    copyOrShow(AI.explainPrompt(ctx.data, q, choice), box.querySelector('.ai-copy'), box.querySelector('[data-explaininfo]'),
+      'Kopioitu. Liitä Claude-sovellukseen ja kysy jatkokysymyksiä. Mukana ovat kysymys, valintasi, oikea vastaus ja kirjan kohdat.',
+      'Kopioi alla oleva teksti (valittu valmiiksi) ja liitä se Claude-sovellukseen.');
+  }));
+}
+
 // Arviointipyyntö Claude-sovellukseen: kopioi pyyntö, liitä kuva sovelluksessa, kirjaa saadut pisteet.
 function chatBlock(ex) {
   const max = ex.points || AI.DEFAULT_POINTS;
@@ -982,15 +1010,9 @@ function bindChat(card, topicId, k, ex) {
   const log = box.querySelector('.ai-log'), pts = box.querySelector('.ai-pts');
   const showLog = () => { log.hidden = false; };
   box.querySelector('[data-chatcopy]').addEventListener('click', async () => {
-    const text = AI.chatPrompt(ctx.data, ex);
-    try {
-      await navigator.clipboard.writeText(text);
-      copyTa.hidden = true;
-      info.textContent = 'Kopioitu. Liitä pyyntö Claude-sovellukseen, lisää kuva ratkaisustasi (tai kirjoita vastaus perään) ja lähetä. Kirjaa saamasi pisteet sitten tähän.';
-    } catch {
-      copyTa.value = text; copyTa.hidden = false; copyTa.focus(); copyTa.select();
-      info.textContent = 'Kopioi alla oleva teksti (valittu valmiiksi), liitä se Claude-sovellukseen ja lisää kuva ratkaisustasi.';
-    }
+    await copyOrShow(AI.chatPrompt(ctx.data, ex), copyTa, info,
+      'Kopioitu. Liitä pyyntö Claude-sovellukseen, lisää kuva ratkaisustasi (tai kirjoita vastaus perään) ja lähetä. Kirjaa saamasi pisteet sitten tähän.',
+      'Kopioi alla oleva teksti (valittu valmiiksi), liitä se Claude-sovellukseen ja lisää kuva ratkaisustasi.');
     showLog();
   });
   box.querySelector('[data-chatlog]').addEventListener('click', () => { showLog(); pts.focus(); });

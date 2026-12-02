@@ -464,3 +464,5 @@ details.others .o-w { display: block; color: var(--muted); font-size: 16px; }
 .ai-log .row > span:first-child { flex: none; min-width: 0; }
 .ai-pts { width: 5.5em; font-size: 16px; padding: 6px 8px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--card); color: inherit; }
 .ai-copy { font-size: 13px; }
+.ai-explain { margin: 10px 0 4px; }
+.ai-explain p { margin: 6px 0 0; }
