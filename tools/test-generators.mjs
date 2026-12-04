@@ -324,6 +324,20 @@ eq('Tentti 2/2026 T2c: MA(1) max ρ(1)=1/2 kun θ=1', oracles.rho({ phi: [], the
 eq('Tentti 2/2026 T2c: MA(1) min ρ(1)=-1/2 kun θ=-1', oracles.rho({ phi: [], theta: [-1], h: 1 }), -0.5, 1e-9);
 eq('Tentti kuva T2a: θ ja 1/θ sama ACF', oracles.rho({ phi: [], theta: [0.4], h: 1 }), oracles.rho({ phi: [], theta: [2.5], h: 1 }), 1e-12);
 eq('Harjoitus 6.3: MA(1) φ22=-θ²/(1+θ²+θ⁴)', oracles.pacf({ phi: [], theta: [0.5], h: 2 }), -0.25 / (1 + 0.25 + 0.0625), 1e-9);
+// Luennoitsijan tenttivinkki 4.12.: kausimallit s. 158–160 ja Yule–Walker
+const sar = (P, s = 12) => { const a = Array(s).fill(0); a[s - 1] = P; return a; };
+eq('S&S Esim. 3.42: kausi-AR(1) ρ(24)=Φ²', oracles.rho({ phi: sar(0.95), theta: [], h: 24 }), 0.95 ** 2, 1e-6);
+eq('S&S s. 159: kausi-AR(1) ρ(1)=0', oracles.rho({ phi: sar(0.95), theta: [], h: 1 }), 0, 1e-9);
+eq('S&S s. 159: kausi-AR(1) γ(0)=σ²/(1-Φ²)', oracles.gamma({ phi: sar(0.5), theta: [], h: 0, s2: 3 }), 3 / 0.75, 1e-9);
+eq('S&S s. 159: kausi-MA(1) ρ(12)=Θ/(1+Θ²)', oracles.rho({ phi: [], theta: [...Array(11).fill(0), 0.5], h: 12 }), 0.4, 1e-12);
+eq('S&S Esim. 3.43: ARMA(0,1)×(1,0)₁₂ ρ(1)=θ/(1+θ²)', oracles.rho({ phi: sar(0.8), theta: [-0.5], h: 1 }), -0.4, 1e-6);
+eq('S&S Esim. 3.43: ρ(11)=ρ(13)=Φθ/(1+θ²)', oracles.rho({ phi: sar(0.8), theta: [-0.5], h: 13 }), -0.32, 1e-6);
+eq('S&S Esim. 3.43: ρ(12)=Φ', oracles.rho({ phi: sar(0.8), theta: [-0.5], h: 12 }), 0.8, 1e-6);
+eq('S&S Esim. 3.43: γ(0)=(1+θ²)σ²/(1-Φ²)', oracles.gamma({ phi: sar(0.8), theta: [-0.5], h: 0, s2: 1 }), 1.25 / 0.36, 1e-6);
+eq('Taulukko 3.2: kausi-AR(1):n PACF φ₁₂,₁₂=Φ', oracles.pacf({ phi: sar(0.8), theta: [], h: 12 }), 0.8, 1e-6);
+eq('Taulukko 3.2: kausi-AR(1):n PACF φ₂₄,₂₄=0', oracles.pacf({ phi: sar(0.8), theta: [], h: 24 }), 0, 1e-6);
+eq('Mallitehtävä: Yule–Walker AR(2) ρ̂=(0,8; 0,5) → φ̂₁=10/9', 0.8 * (1 - 0.5) / (1 - 0.64), 10 / 9, 1e-12);
+eq('Mallitehtävä: AR(2) φ=(10/9, −7/18) antaa ρ(1)=0,8 ja ρ(2)=0,5', oracles.rho({ phi: [10 / 9, -7 / 18], theta: [], h: 2 }), 0.5, 1e-9);
 eq('S&S Esim. 1.18: 3 pisteen liukuva keskiarvo ρ(1)=2/3', oracles.macov({ coefs: [1 / 3, 1 / 3, 1 / 3], h: 1, s2: 1, corr: true }), 2 / 3, 1e-12);
 eq('S&S Esim. 3.10: AR(2) ρ(1)=φ1/(1-φ2)', oracles.rho({ phi: [1.5, -0.75], theta: [], h: 1 }), 1.5 / 1.75, 1e-9);
 eq('Harjoitus 2.3d: φ:n luottamusväli 0,64 ± 1,96·√(1-0,64²)/10', 0.64 + 1.96 * Math.sqrt(1 - 0.64 ** 2) / 10, 0.7906, 1e-4);

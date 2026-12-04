@@ -6,7 +6,7 @@
 //
 // Aiheet: t1 valkoinen kohina ja stationaarisuus, t2 satunnaiskulku, t3 otosestimaatit, t4 regressio ja
 // esikäsittely, t5 AR(1) ja MA(1), t6 kausaalisuus ja kääntyvyys, t7 tunnistus ACF/PACF, t8 ennustaminen,
-// t9 estimointi, t10 ARIMA, Cochrane–Orcutt ja kausimallit.
+// t9 Yule–Walker ja estimointi, t10 ARIMA ja Cochrane–Orcutt, t11 kausittaiset ARMA-mallit.
 import {
   F, ZERO, ONE, fsum, need, withRetry, dec, fr, buildChoices, fopt, question,
 } from './common.js';
@@ -57,6 +57,8 @@ export function pacfFromAcf(rho, H) {
   return out;
 }
 const r2 = (x) => Math.round(x * 100) / 100;
+// PACF:n alaindeksi: φ_{22}, mutta φ_{12,12}
+const hh = (h) => (h >= 10 ? `${h},${h}` : `${h}${h}`);
 
 // ============================================================
 // t1: Valkoinen kohina, stationaarisuus ja kovarianssien laskeminen
@@ -1092,7 +1094,7 @@ const pacf = withRetry((rng, level) => {
     const choices = buildChoices(rng, fopt(val), wr, 'any');
     return question({
       topic: 't7', level,
-      prompt: `Kausaalinen AR(2)-malli $${arTex([p1, p2])}$. Laske osittaisautokorrelaatio $\\phi_{${h}${h}}$.`,
+      prompt: `Kausaalinen AR(2)-malli $${arTex([p1, p2])}$. Laske osittaisautokorrelaatio $\\phi_{${hh(h)}}$.`,
       choices,
       explain: `Esimerkki 3.15: AR(p):lle $\\phi_{pp}=\\phi_p$ ja $\\phi_{hh}=0$, kun $h>p$ (myös kaava 3.72). Tässä $\\phi_{22}=${fr(p2)}$ ja $\\phi_{33}=0$.`,
       ref: 'Esimerkki 3.15', kind: 'any',
@@ -1140,9 +1142,9 @@ const pacf = withRetry((rng, level) => {
   const choices = buildChoices(rng, fopt(val), wr, 'any');
   return question({
     topic: 't7', level,
-    prompt: `MA(1)-prosessi $x_t=w_t${th.lt(ZERO) ? '-' : '+'}${S(th.abs())}w_{t-1}$. Laske osittaisautokorrelaatio $\\phi_{${h}${h}}$.`,
+    prompt: `MA(1)-prosessi $x_t=w_t${th.lt(ZERO) ? '-' : '+'}${S(th.abs())}w_{t-1}$. Laske osittaisautokorrelaatio $\\phi_{${hh(h)}}$.`,
     choices,
-    explain: `$\\phi_{11}=\\rho(1)=\\theta/(1+\\theta^2)=${fr(r1)}$. Koska $\\rho(2)=0$, Yule–Walker-yhtälöistä $\\phi_{22}=\\frac{\\rho(2)-\\rho(1)^2}{1-\\rho(1)^2}=\\frac{-\\theta^2}{1+\\theta^2+\\theta^4}$. Tässä $\\phi_{${h}${h}}=${fr(val)}$. MA(1):n PACF vaimenee eikä katkea (Esimerkki 3.16).`,
+    explain: `$\\phi_{11}=\\rho(1)=\\theta/(1+\\theta^2)=${fr(r1)}$. Koska $\\rho(2)=0$, Yule–Walker-yhtälöistä $\\phi_{22}=\\frac{\\rho(2)-\\rho(1)^2}{1-\\rho(1)^2}=\\frac{-\\theta^2}{1+\\theta^2+\\theta^4}$. Tässä $\\phi_{${hh(h)}}=${fr(val)}$. MA(1):n PACF vaimenee eikä katkea (Esimerkki 3.16).`,
     ref: 'Esimerkki 3.16', kind: 'any',
     oracle: { type: 'pacf', phi: [], theta: [th.toNumber()], h },
   });
@@ -1667,7 +1669,7 @@ const estimation = withRetry((rng, level) => {
 });
 
 // ============================================================
-// t10: ARIMA-ennusteet ja kausimallit
+// t10: ARIMA-ennusteet
 // ============================================================
 const arima = withRetry((rng, level) => {
   const s2 = F(rng.int(1, 4));
@@ -1747,13 +1749,189 @@ const arima = withRetry((rng, level) => {
       ref: 'Luku 3.7', kind: 'any',
     });
   }
-  // level 5: kausimallien ACF
-  if (rng.chance(0.5)) {
-    const Th = rng.pick(THETAS);
-    const s = rng.pick([4, 12]);
+  // level 5 (kausimallit siirretty aiheeseen t11): ARIMA-ennusteet kuten tasoilla 3–4
+  return { ...arima(rng, rng.chance(0.5) ? 3 : 4), level };
+});
+
+// ============================================================
+// t9: Yule–Walker-yhtälöt (Määritelmä 3.10, Esimerkki 3.26, harjoitus 6.3)
+// ============================================================
+const YW_P1 = [F(1, 2), F(-1, 2), F(1, 3), F(2, 3), F(3, 4), F(-1, 3), F(1, 4), F(5, 4), F(-3, 4)];
+const YW_P2 = [F(1, 4), F(-1, 4), F(1, 3), F(-1, 3), F(-1, 2), F(1, 5), F(-2, 5)];
+const yuleWalker = withRetry((rng, level) => {
+  if (level === 1 || level === 2) {
+    const p1 = rng.pick(YW_P1), p2 = rng.pick(YW_P2);
+    need(causalAR2([p1, p2]), 'causal');
+    const r1 = p1.div(ONE.sub(p2)), r2v = p1.mul(r1).add(p2);
+    const ar = `x_t=${sgnTerm(p1, 'x_{t-1}', true)}${sgnTerm(p2, 'x_{t-2}')}+w_t`;
+    if (level === 1) {
+      const askR2 = rng.chance(0.5);
+      const val = askR2 ? r2v : r1;
+      const wr = askR2 ? [
+        fopt(p1.mul(p1).add(p2), 'Yule–Walker arvolla $h=2$ on $\\rho(2)=\\phi_1\\rho(1)+\\phi_2$, ei $\\phi_1^2+\\phi_2$ (se pätee vain, jos $\\rho(1)=\\phi_1$).', 'ar-order'),
+        fopt(r1.mul(r1), 'AR(1):n sääntö $\\rho(2)=\\rho(1)^2$ ei päde AR(2):lle.', 'ar-order'),
+        fopt(p2, 'Tämä on $\\phi_{22}$ eli PACF viiveellä 2, ei ACF.', 'acf-pacf-mix'),
+        fopt(p1.mul(r1).sub(p2), 'Etumerkki: $+\\phi_2\\rho(0)=+\\phi_2$.', 'sign'),
+      ] : [
+        fopt(p1, 'AR(1):n tulos $\\rho(1)=\\phi$ ei päde AR(2):lle: yhtälössä on myös $\\phi_2\\rho(-1)=\\phi_2\\rho(1)$.', 'ar-order'),
+        fopt(p1.div(ONE.add(p2)), 'Etumerkki: $\\rho(1)(1-\\phi_2)=\\phi_1$.', 'sign'),
+        fopt(p1.add(p2), 'Yhtälö on $\\rho(1)=\\phi_1\\rho(0)+\\phi_2\\rho(-1)$, ja $\\rho(-1)=\\rho(1)$, ei $1$.', 'misread'),
+        fopt(p1.div(ONE.sub(p2.mul(p2))), 'Nimittäjä on $1-\\phi_2$, ei $1-\\phi_2^2$.', 'wrong-denominator'),
+      ];
+      const choices = buildChoices(rng, fopt(val), wr, 'any');
+      return question({
+        topic: 't9', level,
+        prompt: `Kausaalinen AR(2) $${ar}$. Laske Yule–Walker-yhtälöiden avulla $\\rho(${askR2 ? 2 : 1})$.`,
+        choices,
+        explain: `Kerro malli puolittain $x_{t-h}$:lla ja ota odotusarvo; kausaalisuuden vuoksi $E(w_tx_{t-h})=0$, kun $h\\ge1$. Jakamalla $\\gamma(0)$:lla saadaan $\\rho(h)=\\phi_1\\rho(h-1)+\\phi_2\\rho(h-2)$ (Määritelmä 3.10). Arvolla $h=1$: $\\rho(1)=\\phi_1+\\phi_2\\rho(1)$, joten $\\rho(1)=\\frac{\\phi_1}{1-\\phi_2}=${fr(r1)}$. Arvolla $h=2$: $\\rho(2)=\\phi_1\\rho(1)+\\phi_2=${fr(r2v)}$.`,
+        ref: 'Määritelmä 3.10, Esimerkki 3.10', kind: 'any',
+        oracle: { type: 'rho', phi: [p1.toNumber(), p2.toNumber()], theta: [], h: askR2 ? 2 : 1 },
+      });
+    }
+    // level 2: γ(0) yhtälöstä σ_w² = γ(0)(1 − φ1ρ(1) − φ2ρ(2))
+    const s2 = F(rng.int(1, 6));
+    const k = ONE.sub(p1.mul(r1)).sub(p2.mul(r2v));
+    const val = s2.div(k);
+    const wr = [
+      fopt(s2.mul(k), 'Kaava väärin päin: $\\sigma_w^2=\\gamma(0)\\,(1-\\phi_1\\rho(1)-\\phi_2\\rho(2))$, joten $\\gamma(0)$ saadaan jakamalla.', 'inverse'),
+      fopt(s2.div(ONE.sub(p1.mul(p1)).sub(p2.mul(p2))), 'Tämä olisi $\\sigma_w^2/(1-\\phi_1^2-\\phi_2^2)$. Kertoimet kerrotaan autokorrelaatioilla $\\rho(1)$ ja $\\rho(2)$, ei kertoimilla itsellään.', 'ar-order'),
+      fopt(s2.div(ONE.sub(p1.mul(p1))), 'AR(1):n kaava $\\sigma_w^2/(1-\\phi^2)$ ei päde AR(2):lle.', 'ar-order'),
+      fopt(s2, 'Prosessin varianssi on suurempi kuin kohinan varianssi.', 'misread'),
+    ];
+    const choices = buildChoices(rng, fopt(val), wr, 'nonneg');
+    return question({
+      topic: 't9', level,
+      prompt: `Kausaalinen AR(2) $${ar}$, $\\sigma_w^2=${fr(s2)}$. Laske $\\gamma(0)$ Yule–Walker-yhtälöiden avulla.`,
+      choices,
+      explain: `Ensin $\\rho(1)=\\phi_1/(1-\\phi_2)=${fr(r1)}$ ja $\\rho(2)=\\phi_1\\rho(1)+\\phi_2=${fr(r2v)}$. Arvolla $h=0$ (Määritelmä 3.10): $\\sigma_w^2=\\gamma(0)-\\phi_1\\gamma(1)-\\phi_2\\gamma(2)=\\gamma(0)\\big(1-\\phi_1\\rho(1)-\\phi_2\\rho(2)\\big)$. Siis $\\gamma(0)=\\frac{${fr(s2)}}{${fr(k)}}=${fr(val)}$.`,
+      ref: 'Määritelmä 3.10', kind: 'nonneg',
+      oracle: { type: 'gamma', phi: [p1.toNumber(), p2.toNumber()], theta: [], h: 0, s2: s2.toNumber() },
+    });
+  }
+  if (level === 3 || level === 4) {
+    const r1 = F(rng.int(-8, 8), 10), r2v = F(rng.int(-6, 8), 10);
+    need(!r1.isZero(), 'r1');
+    const d = ONE.sub(r1.mul(r1));
+    const p1 = r1.mul(ONE.sub(r2v)).div(d), p2 = r2v.sub(r1.mul(r1)).div(d);
+    need(causalAR2([p1, p2]) && !p2.isZero() && !p1.isZero(), 'causal');
+    if (level === 3) {
+      const ask1 = rng.chance(0.5);
+      const val = ask1 ? p1 : p2;
+      const wr = ask1 ? [
+        fopt(r1, 'AR(1):n estimaatti $\\hat\\phi=\\hat\\rho(1)$ ei päde AR(2):lle.', 'ar-order'),
+        fopt(r1.mul(ONE.sub(r2v)), 'Unohdit nimittäjän $1-\\hat\\rho(1)^2$ (matriisin $\\hat R_2$ determinantti).', 'forgot-denominator'),
+        fopt(r1.mul(ONE.add(r2v)).div(d), 'Etumerkki: $\\hat\\phi_1=\\hat\\rho(1)(1-\\hat\\rho(2))/(1-\\hat\\rho(1)^2)$.', 'sign'),
+        fopt(p2, 'Laskit $\\hat\\phi_2$:n.', 'misread'),
+      ] : [
+        fopt(r2v, 'Tämä on $\\hat\\rho(2)$; $\\hat\\phi_2$ on otos-PACF $\\hat\\phi_{22}$.', 'acf-pacf-mix'),
+        fopt(r2v.sub(r1.mul(r1)), 'Unohdit nimittäjän $1-\\hat\\rho(1)^2$.', 'forgot-denominator'),
+        fopt(r1.mul(r1).sub(r2v).div(d), 'Etumerkki väärin.', 'sign'),
+        fopt(p1, 'Laskit $\\hat\\phi_1$:n.', 'misread'),
+      ];
+      const choices = buildChoices(rng, fopt(val), wr, 'any');
+      return question({
+        topic: 't9', level,
+        prompt: `AR(2)-mallin sovituksessa otosautokorrelaatiot ovat $\\hat\\rho(1)=${fr(r1)}$ ja $\\hat\\rho(2)=${fr(r2v)}$. Ratkaise Yule–Walker-estimaatti $\\hat\\phi_${ask1 ? 1 : 2}$ yhtälöryhmästä $\\hat R_2\\hat\\phi=\\hat\\rho_2$.`,
+        choices,
+        explain: `Yhtälöt (3.99): $\\hat\\rho(1)=\\phi_1+\\phi_2\\hat\\rho(1)$ ja $\\hat\\rho(2)=\\phi_1\\hat\\rho(1)+\\phi_2$, eli $\\begin{pmatrix}1&\\hat\\rho(1)\\\\\\hat\\rho(1)&1\\end{pmatrix}\\begin{pmatrix}\\phi_1\\\\\\phi_2\\end{pmatrix}=\\begin{pmatrix}\\hat\\rho(1)\\\\\\hat\\rho(2)\\end{pmatrix}$. Cramerin säännöllä $\\hat\\phi_1=\\frac{\\hat\\rho(1)(1-\\hat\\rho(2))}{1-\\hat\\rho(1)^2}=${fr(p1)}$ ja $\\hat\\phi_2=\\frac{\\hat\\rho(2)-\\hat\\rho(1)^2}{1-\\hat\\rho(1)^2}=${fr(p2)}$ (Esimerkki 3.26).`,
+        ref: 'Määritelmä 3.10, Esimerkki 3.26', kind: 'any',
+      });
+    }
+    // level 4: σ̂_w² = γ̂(0)(1 − φ̂1ρ̂(1) − φ̂2ρ̂(2))
+    const g0 = F(rng.int(2, 12));
+    const k = ONE.sub(p1.mul(r1)).sub(p2.mul(r2v));
+    const val = g0.mul(k);
+    const wr = [
+      fopt(g0.mul(ONE.sub(r1.mul(r1))), 'Tämä on AR(1):n kaava $\\hat\\gamma(0)(1-\\hat\\rho(1)^2)$. AR(2):ssa vähennetään $\\hat\\phi_1\\hat\\rho(1)+\\hat\\phi_2\\hat\\rho(2)$.', 'ar-order'),
+      fopt(g0.mul(ONE.sub(p1.mul(p1)).sub(p2.mul(p2))), 'Kertoimet kerrotaan autokorrelaatioilla, ei itsellään: $1-\\hat\\phi_1\\hat\\rho(1)-\\hat\\phi_2\\hat\\rho(2)$.', 'misread'),
+      fopt(g0.div(k), 'Kerro, älä jaa: $\\hat\\sigma_w^2=\\hat\\gamma(0)(1-\\hat\\rho_2^\\top\\hat\\phi)$.', 'inverse'),
+      fopt(g0.mul(ONE.add(p1.mul(r1)).add(p2.mul(r2v))), 'Etumerkki väärin.', 'sign'),
+    ];
+    const choices = buildChoices(rng, fopt(val), wr, 'nonneg');
+    return question({
+      topic: 't9', level,
+      prompt: `AR(2): $\\hat\\gamma(0)=${fr(g0)}$, $\\hat\\rho(1)=${fr(r1)}$ ja $\\hat\\rho(2)=${fr(r2v)}$, jolloin Yule–Walker antaa $\\hat\\phi_1=${fr(p1)}$ ja $\\hat\\phi_2=${fr(p2)}$. Laske $\\hat\\sigma_w^2$.`,
+      choices,
+      explain: `Määritelmä 3.10 ja kaava (3.99): $\\hat\\sigma_w^2=\\hat\\gamma(0)\\big(1-\\hat\\phi_1\\hat\\rho(1)-\\hat\\phi_2\\hat\\rho(2)\\big)=${fr(g0)}\\cdot${fr(k)}=${fr(val)}$ (vrt. Esimerkki 3.26).`,
+      ref: 'Määritelmä 3.10, Esimerkki 3.26', kind: 'nonneg',
+    });
+  }
+  // level 5: PACF Yule–Walker-yhtälöistä (harjoitus 6.3): φ22 = (ρ(2) − ρ(1)²)/(1 − ρ(1)²)
+  const th = rng.pick(THETAS);
+  const r1 = th.div(ONE.add(th.mul(th)));
+  const askMa = rng.chance(0.6);
+  if (askMa) {
+    const val = r1.mul(r1).neg().div(ONE.sub(r1.mul(r1)));
+    const wr = [
+      fopt(ZERO, 'MA(1):n ACF katkeaa ($\\rho(2)=0$), mutta PACF ei: $\\phi_{22}=-\\rho(1)^2/(1-\\rho(1)^2)\\neq0$.', 'acf-pacf-mix'),
+      fopt(r1, 'Tämä on $\\phi_{11}=\\rho(1)$.', 'misread'),
+      fopt(r1.mul(r1).neg(), 'Unohdit nimittäjän $1-\\rho(1)^2$.', 'forgot-denominator'),
+      fopt(r1.mul(r1).div(ONE.sub(r1.mul(r1))), 'Etumerkki: osoittaja on $\\rho(2)-\\rho(1)^2=-\\rho(1)^2$.', 'sign'),
+    ];
+    const choices = buildChoices(rng, fopt(val), wr, 'any');
+    return question({
+      topic: 't9', level,
+      prompt: `MA(1) $x_t=w_t${th.lt(ZERO) ? '-' : '+'}${S(th.abs())}w_{t-1}$. Laske osittaisautokorrelaatio $\\phi_{22}$ Yule–Walker-yhtälöiden avulla (harjoitus 6.3).`,
+      choices,
+      explain: `$\\phi_{22}$ on viimeinen kerroin, kun $x_t$ ennustetaan arvoilla $x_{t-1},x_{t-2}$: se ratkeaa yhtälöistä $\\rho(1)=\\phi_{21}+\\phi_{22}\\rho(1)$ ja $\\rho(2)=\\phi_{21}\\rho(1)+\\phi_{22}$. Siis $\\phi_{22}=\\frac{\\rho(2)-\\rho(1)^2}{1-\\rho(1)^2}$. MA(1):lle $\\rho(1)=\\theta/(1+\\theta^2)=${fr(r1)}$ ja $\\rho(2)=0$, joten $\\phi_{22}=\\frac{-\\theta^2}{1+\\theta^2+\\theta^4}=${fr(val)}$.`,
+      ref: 'Määritelmä 3.10, Ominaisuus 3.4', kind: 'any',
+      oracle: { type: 'pacf', phi: [], theta: [th.toNumber()], h: 2 },
+    });
+  }
+  // AR(2): ρ(3) rekursiolla
+  const p1 = rng.pick(YW_P1), p2 = rng.pick(YW_P2);
+  need(causalAR2([p1, p2]), 'causal');
+  const q1 = p1.div(ONE.sub(p2)), q2 = p1.mul(q1).add(p2), q3 = p1.mul(q2).add(p2.mul(q1));
+  const wr = [
+    fopt(p1.pow(3), 'AR(1):n sääntö $\\rho(h)=\\phi^h$ ei päde AR(2):lle.', 'ar-order'),
+    fopt(p1.mul(q2), 'Termi $\\phi_2\\rho(1)$ unohtui.', 'missing-term'),
+    fopt(q1.pow(3), 'Vain AR(1):ssä $\\rho(3)=\\rho(1)^3$.', 'ar-order'),
+    fopt(p1.mul(q2).sub(p2.mul(q1)), 'Etumerkki: $\\rho(3)=\\phi_1\\rho(2)+\\phi_2\\rho(1)$.', 'sign'),
+  ];
+  const choices = buildChoices(rng, fopt(q3), wr, 'any');
+  return question({
+    topic: 't9', level,
+    prompt: `Kausaalinen AR(2) $x_t=${sgnTerm(p1, 'x_{t-1}', true)}${sgnTerm(p2, 'x_{t-2}')}+w_t$. Laske $\\rho(3)$ Yule–Walker-yhtälöillä.`,
+    choices,
+    explain: `$\\rho(h)=\\phi_1\\rho(h-1)+\\phi_2\\rho(h-2)$, kun $h\\ge1$. Siis $\\rho(1)=\\phi_1/(1-\\phi_2)=${fr(q1)}$, $\\rho(2)=\\phi_1\\rho(1)+\\phi_2=${fr(q2)}$ ja $\\rho(3)=\\phi_1\\rho(2)+\\phi_2\\rho(1)=${fr(q3)}$.`,
+    ref: 'Määritelmä 3.10, Esimerkki 3.10', kind: 'any',
+    oracle: { type: 'rho', phi: [p1.toNumber(), p2.toNumber()], theta: [], h: 3 },
+  });
+});
+
+// ============================================================
+// t11: Kausittaiset ARMA-mallit (Luku 3.9, s. 157–160; Esimerkit 3.42–3.43, Taulukko 3.2)
+// ============================================================
+const SPHIS = [F(1, 2), F(-1, 2), F(2, 3), F(-2, 3), F(3, 4), F(4, 5), F(-3, 4), F(1, 3)];
+const seasPhi = (s, Ph) => { const a = Array(s).fill(0); a[s - 1] = Ph.toNumber(); return a; };
+const pm = (c, body) => `${c.lt(ZERO) ? '-' : '+'}${S(c.abs())}${body}`;
+const seasonal = withRetry((rng, level) => {
+  if (level === 1) {
+    // kausi-AR(1): ρ(ks) = Φ^k
+    const Ph = rng.pick(SPHIS), s = rng.pick([4, 12]), k = rng.int(1, 3);
+    const val = Ph.pow(k);
+    const wr = [
+      fopt(Ph.pow(k * s), `Viiveellä $ks$ korrelaatio on $\\Phi^k$, ei $\\Phi^{ks}$: kausi-AR etenee kausiaskelin.`, 'misread'),
+      fopt(Ph.mul(k), 'Potenssi, ei monikerta: $\\rho(ks)=\\Phi^k$.', 'linear-growth'),
+      fopt(ZERO, 'Kausi-AR:n ACF ei katkea, vaan vaimenee kausiviiveillä $s,2s,\\dots$ (Taulukko 3.2).', 'ar-ma-mix'),
+      fopt(Ph.pow(k + 1), 'Yksi potenssi liikaa.', 'step-off'),
+    ];
+    const choices = buildChoices(rng, fopt(val), wr, 'any');
+    return question({
+      topic: 't11', level,
+      prompt: `Kausi-AR(1) $x_t=${S(Ph)}x_{t-${s}}+w_t$ eli ARIMA$(0,0,0)\\times(1,0,0)_{${s}}$. Laske $\\rho(${s * k})$.`,
+      choices,
+      explain: `Esimerkki 3.42: kerro malli $x_{t-h}$:lla ja ota odotusarvo, jolloin $\\gamma(h)=\\Phi\\gamma(h-${s})$, kun $h\\ge1$. Siis $\\rho(${s}k)=\\Phi^k$ ja muilla viiveillä ACF on nolla. Tässä $\\rho(${s * k})=(${fr(Ph)})^{${k}}=${fr(val)}$.`,
+      ref: 'Esimerkki 3.42', kind: 'any',
+      oracle: { type: 'rho', phi: seasPhi(s, Ph), theta: [], h: s * k },
+    });
+  }
+  if (level === 2) {
+    // kausi-MA(1): ρ(s) = Θ/(1+Θ²), muut nollia
+    const Th = rng.pick(THETAS), s = rng.pick([4, 12]);
     const askS = rng.chance(0.6);
-    const val = askS ? Th.div(ONE.add(Th.mul(Th))) : ZERO;
     const h = askS ? s : rng.pick([1, s - 1, s + 1, 2 * s]);
+    const val = askS ? Th.div(ONE.add(Th.mul(Th))) : ZERO;
     const wr = askS ? [
       fopt(Th, 'Unohdit nimittäjän $1+\\Theta^2$.', 'forgot-denominator'),
       fopt(ZERO, 'Kausi-MA:n ACF on nollasta poikkeava viiveellä $s$.', 'misread'),
@@ -1766,32 +1944,138 @@ const arima = withRetry((rng, level) => {
     ];
     const choices = buildChoices(rng, fopt(val), wr, 'any');
     return question({
-      topic: 't10', level,
-      prompt: `Kausi-MA(1) $x_t=w_t${Th.lt(ZERO) ? '-' : '+'}${S(Th.abs())}w_{t-${s}}$ eli ARIMA$(0,0,0)\\times(0,0,1)_{${s}}$. Laske $\\rho(${h})$.`,
+      topic: 't11', level,
+      prompt: `Kausi-MA(1) $x_t=w_t${pm(Th, `w_{t-${s}}`)}$ eli ARIMA$(0,0,0)\\times(0,0,1)_{${s}}$. Laske $\\rho(${h})$.`,
       choices,
-      explain: `Kuten MA(1):ssä, mutta viive on $s$: $\\gamma(0)=(1+\\Theta^2)\\sigma_w^2$, $\\gamma(s)=\\Theta\\sigma_w^2$ ja muut ovat nollia. Siis $\\rho(${s})=\\Theta/(1+\\Theta^2)$ ja $\\rho(${h})=${fr(val)}$ (Taulukko 3.2, harjoitus 6.2).`,
+      explain: `Kuten MA(1):ssä, mutta viive on $s$ (s. 159): $\\gamma(0)=(1+\\Theta^2)\\sigma_w^2$, $\\gamma(\\pm${s})=\\Theta\\sigma_w^2$ ja muut ovat nollia. Siis $\\rho(${s})=\\Theta/(1+\\Theta^2)$ ja $\\rho(${h})=${fr(val)}$. ACF katkeaa viiveen $Qs$ jälkeen (Taulukko 3.2).`,
       ref: 'Taulukko 3.2', kind: 'any',
       oracle: { type: 'rho', phi: [], theta: [...Array(s - 1).fill(0), Th.toNumber()], h },
     });
   }
-  const Ph = rng.pick([F(1, 2), F(-1, 2), F(2, 3), F(3, 4), F(4, 5), F(-3, 4)]);
-  const s = 12, k = rng.int(1, 3);
-  const val = Ph.pow(k);
-  const wr = [
-    fopt(Ph.pow(k * s), 'Viiveellä $ks$ korrelaatio on $\\Phi^k$, ei $\\Phi^{ks}$: kausi-AR etenee kausiaskelin.', 'misread'),
-    fopt(Ph.mul(k), 'Potenssi, ei monikerta: $\\rho(12k)=\\Phi^k$.', 'linear-growth'),
-    fopt(ZERO, 'Kausi-AR:n ACF ei katkea vaan vaimenee kausiviiveillä.', 'ar-ma-mix'),
-    fopt(Ph.pow(k + 1), 'Yksi potenssi liikaa.', 'step-off'),
+  if (level === 3) {
+    // kausi-AR(1): γ(0), γ(ks) tai nolla ei-kausiviiveellä
+    const Ph = rng.pick(SPHIS), s = rng.pick([4, 12]), s2 = F(rng.int(1, 5));
+    const g0 = s2.div(ONE.sub(Ph.mul(Ph)));
+    const v = rng.pick(['g0', 'gk', 'zero']);
+    const k = rng.int(1, 2);
+    const h = v === 'g0' ? 0 : v === 'gk' ? s * k : rng.pick([1, 2, s - 1, s + 1]);
+    const val = v === 'g0' ? g0 : v === 'gk' ? g0.mul(Ph.pow(k)) : ZERO;
+    const wr = v === 'g0' ? [
+      fopt(s2.div(ONE.sub(Ph)), 'Neliö unohtui: $\\gamma(0)=\\sigma_w^2/(1-\\Phi^2)$.', 'missing-square'),
+      fopt(s2, 'Prosessin varianssi on suurempi kuin kohinan: $\\gamma(0)=\\Phi^2\\gamma(0)+\\sigma_w^2$.', 'misread'),
+      fopt(s2.mul(ONE.add(Ph.mul(Ph))), 'Tämä olisi kausi-MA(1):n varianssi $(1+\\Theta^2)\\sigma_w^2$.', 'ar-ma-mix'),
+      fopt(s2.div(ONE.add(Ph.mul(Ph))), 'Etumerkki: $(1-\\Phi^2)\\gamma(0)=\\sigma_w^2$.', 'sign'),
+    ] : v === 'gk' ? [
+      fopt(s2.mul(Ph.pow(k)), 'Unohdit nimittäjän $1-\\Phi^2$: $\\gamma(ks)=\\sigma_w^2\\Phi^k/(1-\\Phi^2)$.', 'forgot-denominator'),
+      fopt(Ph.pow(k), 'Tämä on autokorrelaatio $\\rho(ks)$. Autokovarianssi on $\\gamma(0)\\Phi^k$.', 'acf-vs-acvf'),
+      fopt(g0.mul(Ph.pow(k * s)), 'Eksponentti on kausiaskelten määrä $k$, ei viive $ks$.', 'misread'),
+      fopt(g0, 'Tämä on $\\gamma(0)$.', 'misread'),
+    ] : [
+      fopt(g0.mul(Ph.pow(h)), 'Käsittelit mallia tavallisena AR(1):nä. Kausi-AR(1):ssä riippuvuus kulkee vain kausiviiveillä $s,2s,\\dots$', 'misread'),
+      fopt(g0.mul(Ph), 'Ei-kausiviiveillä $\\gamma(h)=0$: esim. $\\gamma(1)=\\Phi\\gamma(1-s)$ ja $\\gamma(s-1)=\\Phi\\gamma(1)$ antavat $\\gamma(1)(1-\\Phi^2)=0$.', 'misread'),
+      fopt(g0, 'Tämä on $\\gamma(0)$.', 'misread'),
+      fopt(s2.mul(Ph), 'Ei-kausiviiveillä autokovarianssi on nolla.', 'misread'),
+    ];
+    const choices = buildChoices(rng, fopt(val), wr, 'any');
+    return question({
+      topic: 't11', level,
+      prompt: `Kausi-AR(1) $x_t=${S(Ph)}x_{t-${s}}+w_t$, $\\sigma_w^2=${fr(s2)}$. Laske $\\gamma(${h})$.`,
+      choices,
+      explain: v === 'zero'
+        ? `S. 159: $\\gamma(h)=\\Phi\\gamma(h-${s})$, kun $h\\ge1$. Esimerkiksi $\\gamma(1)=\\Phi\\gamma(${1 - s})=\\Phi\\gamma(${s - 1})$ ja $\\gamma(${s - 1})=\\Phi\\gamma(-1)=\\Phi\\gamma(1)$, joten $\\gamma(1)(1-\\Phi^2)=0$ ja $\\gamma(1)=0$. Samoin kaikki viiveet, jotka eivät ole jakson ${s} monikertoja, antavat nollan: $\\gamma(${h})=0$.`
+        : `S. 159: varianssi yhtälöstä $\\gamma(0)=\\Phi^2\\gamma(0)+\\sigma_w^2$, joten $\\gamma(0)=\\sigma_w^2/(1-\\Phi^2)=${fr(g0)}$, ja $\\gamma(${s}k)=\\sigma_w^2\\Phi^k/(1-\\Phi^2)$. Tässä $\\gamma(${h})=${fr(val)}$.`,
+      ref: 'Esimerkki 3.42', kind: 'any',
+      oracle: { type: 'gamma', phi: seasPhi(s, Ph), theta: [], h, s2: s2.toNumber() },
+    });
+  }
+  // ARMA(0,1)×(1,0)_12: x_t = Φx_{t-12} + w_t + θw_{t-1} (Esimerkki 3.43)
+  const Ph = rng.pick(SPHIS), th = rng.pick(THETAS);
+  const model = `x_t=${S(Ph)}x_{t-12}+w_t${pm(th, 'w_{t-1}')}`;
+  const c = th.div(ONE.add(th.mul(th)));
+  if (level === 4) {
+    const v = rng.pick(['near', 'near', 'season', 'zero']);
+    const k = rng.int(v === 'near' ? 0 : 1, 2);
+    const h = v === 'near' ? (k === 0 ? 1 : 12 * k + rng.pick([-1, 1])) : v === 'season' ? 12 * k : rng.pick([2, 6, 10, 14]);
+    const val = v === 'near' ? c.mul(Ph.pow(k)) : v === 'season' ? Ph.pow(k) : ZERO;
+    const wr = v === 'near' ? [
+      fopt(th.mul(Ph.pow(k)), 'Unohdit nimittäjän $1+\\theta^2$.', 'forgot-denominator'),
+      fopt(k ? c : c.mul(Ph), k ? `Viiveellä $12h\\pm1$ korrelaatio on $\\rho(1)\\Phi^h$; kerroin $\\Phi^{${k}}$ unohtui.` : 'Viiveellä 1 korrelaatio on tavallisen MA(1):n $\\theta/(1+\\theta^2)$ ilman $\\Phi$:tä.', 'missing-factor'),
+      fopt(Ph.pow(k || 1), 'Tämä on kausiviiveen $12h$ korrelaatio $\\Phi^h$.', 'misread'),
+      fopt(ZERO, 'Viiveet $12h\\pm1$ eivät ole nollia: MA-termi levittää kausikorrelaation naapuriviiveille.', 'misread'),
+      fopt(c.mul(Ph.pow(k + 1)), 'Yksi potenssi liikaa.', 'step-off'),
+    ] : v === 'season' ? [
+      fopt(c.mul(Ph.pow(k)), 'Tämä on naapuriviiveen $12h\\pm1$ korrelaatio.', 'misread'),
+      fopt(Ph.pow(k).mul(ONE.add(th.mul(th))), 'Kausiviiveellä $\\gamma(12h)=\\Phi^h\\gamma(0)$, joten $\\rho(12h)=\\Phi^h$.', 'misread'),
+      fopt(Ph.pow(12 * k), 'Eksponentti on kausiaskelten määrä.', 'misread'),
+      fopt(Ph.mul(k), 'Potenssi, ei monikerta.', 'linear-growth'),
+    ] : [
+      fopt(c, 'Vain viiveet $1$, $12h$ ja $12h\\pm1$ ovat nollasta poikkeavia.', 'misread'),
+      fopt(Ph, 'Viive ei ole kausiviive.', 'misread'),
+      fopt(c.mul(Ph), 'Viive ei ole muotoa $12h\\pm1$.', 'misread'),
+      fopt(th.mul(th), 'Viive ei ole muotoa $12h\\pm1$.', 'misread'),
+    ];
+    const choices = buildChoices(rng, fopt(val), wr, 'any');
+    return question({
+      topic: 't11', level,
+      prompt: `Kausimalli ARMA$(0,1)\\times(1,0)_{12}$: $${model}$. Laske $\\rho(${h})$.`,
+      choices,
+      explain: `Esimerkki 3.43: kun malli kerrotaan $x_{t-h}$:lla, saadaan $\\gamma(1)=\\Phi\\gamma(11)+\\theta\\sigma_w^2$ ja $\\gamma(h)=\\Phi\\gamma(h-12)$, kun $h\\ge2$. Siitä $\\rho(12h)=\\Phi^h$, $\\rho(12h-1)=\\rho(12h+1)=\\frac{\\theta}{1+\\theta^2}\\Phi^h$ ja muut ovat nollia. Tässä $\\theta/(1+\\theta^2)=${fr(c)}$, joten $\\rho(${h})=${fr(val)}$.`,
+      ref: 'Esimerkki 3.43', kind: 'any',
+      oracle: { type: 'rho', phi: seasPhi(12, Ph), theta: [th.toNumber()], h },
+    });
+  }
+  // level 5: γ(0) tai γ(1) sekamallissa, tai kausi-AR(1):n PACF
+  const s2 = F(rng.int(1, 5));
+  const v = rng.pick(['g0', 'g1', 'pacf']);
+  if (v === 'pacf') {
+    const s = rng.pick([4, 12]);
+    const atS = rng.chance(0.6);
+    const h = atS ? s : rng.pick([s - 1, s + 1, 2 * s]);
+    const val = atS ? Ph : ZERO;
+    const wr = atS ? [
+      fopt(ZERO, 'PACF katkeaa vasta viiveen $Ps=s$ jälkeen; viiveellä $s$ se on $\\Phi$.', 'acf-pacf-mix'),
+      fopt(Ph.mul(Ph), 'Viiveellä $s$ PACF on kerroin $\\Phi$ itse (AR($s$):n viimeinen kerroin).', 'misread'),
+      fopt(Ph.div(ONE.add(Ph.mul(Ph))), 'Tämä olisi MA-tyyppinen lauseke.', 'ar-ma-mix'),
+      fopt(Ph.neg(), 'Etumerkki: $\\phi_{ss}=\\Phi$.', 'sign'),
+    ] : [
+      fopt(Ph, `PACF on $\\Phi$ vain viiveellä ${s}; kausi-AR(1) on AR(${s}), jonka PACF katkeaa viiveen ${s} jälkeen ja on nolla muilla viiveillä.`, 'acf-pacf-mix'),
+      fopt(Ph.pow(2), `ACF:ssä $\\rho(${2 * s})=\\Phi^2$, mutta PACF katkeaa.`, 'acf-pacf-mix'),
+      fopt(Ph.neg(), `Viiveellä ${h} PACF on nolla; etumerkin vaihto ei tee siitä nollasta poikkeavaa.`, 'sign'),
+    ];
+    const choices = buildChoices(rng, fopt(val), wr, 'any');
+    return question({
+      topic: 't11', level,
+      prompt: `Kausi-AR(1) $x_t=${S(Ph)}x_{t-${s}}+w_t$. Mikä on osittaisautokorrelaatio $\\phi_{${hh(h)}}$?`,
+      choices,
+      explain: `Kausi-AR(1) on AR(${s})-malli, jonka ainoa nollasta poikkeava kerroin on $\\phi_{${s}}=\\Phi$. AR($p$):n PACF on viiveellä $p$ viimeinen kerroin ja katkeaa sen jälkeen, ja välissä olevilla viiveillä se on nolla. Siis $\\phi_{${hh(s)}}=\\Phi$ ja muuten nolla (Taulukko 3.2: PACF katkeaa viiveen $Ps$ jälkeen). Tässä $\\phi_{${hh(h)}}=${fr(val)}$.`,
+      ref: 'Taulukko 3.2', kind: 'any',
+      oracle: { type: 'pacf', phi: seasPhi(s, Ph), theta: [], h },
+    });
+  }
+  const g0 = ONE.add(th.mul(th)).mul(s2).div(ONE.sub(Ph.mul(Ph)));
+  const g1 = th.mul(s2).div(ONE.sub(Ph.mul(Ph)));
+  const val = v === 'g0' ? g0 : g1;
+  const wr = v === 'g0' ? [
+    fopt(ONE.add(th.mul(th)).mul(s2), 'Unohdit AR-osan: $\\gamma(0)=\\Phi^2\\gamma(0)+(1+\\theta^2)\\sigma_w^2$.', 'missing-term'),
+    fopt(s2.div(ONE.sub(Ph.mul(Ph))), 'MA-termin varianssi $\\theta^2\\sigma_w^2$ unohtui.', 'missing-term'),
+    fopt(ONE.add(th).mul(s2).div(ONE.sub(Ph.mul(Ph))), 'Neliö unohtui: $1+\\theta^2$.', 'missing-square'),
+    fopt(ONE.add(th.mul(th)).mul(s2).div(ONE.sub(Ph)), 'Neliö unohtui: $1-\\Phi^2$.', 'missing-square'),
+  ] : [
+    fopt(th.mul(s2), 'Unohdit tekijän $1/(1-\\Phi^2)$: $\\gamma(1)=\\Phi\\gamma(11)+\\theta\\sigma_w^2$ ja $\\gamma(11)=\\Phi\\gamma(1)$.', 'forgot-denominator'),
+    fopt(th.div(ONE.add(th.mul(th))), 'Tämä on autokorrelaatio $\\rho(1)$.', 'acf-vs-acvf'),
+    fopt(g0, 'Tämä on $\\gamma(0)$.', 'misread'),
+    fopt(th.mul(s2).div(ONE.sub(Ph)), 'Neliö unohtui: $1-\\Phi^2$.', 'missing-square'),
   ];
   const choices = buildChoices(rng, fopt(val), wr, 'any');
-  const phiArr = Array(s).fill(0); phiArr[s - 1] = Ph.toNumber();
   return question({
-    topic: 't10', level,
-    prompt: `Kausi-AR(1) $x_t=${S(Ph)}x_{t-12}+w_t$ eli ARIMA$(0,0,0)\\times(1,0,0)_{12}$. Laske $\\rho(${12 * k})$.`,
+    topic: 't11', level,
+    prompt: `Kausimalli ARMA$(0,1)\\times(1,0)_{12}$: $${model}$, $\\sigma_w^2=${fr(s2)}$. Laske $\\gamma(${v === 'g0' ? 0 : 1})$.`,
     choices,
-    explain: `Esimerkki 3.42: $\\rho(12k)=\\Phi^k$ ja muilla viiveillä ACF on nolla. Tässä $\\rho(${12 * k})=(${fr(Ph)})^{${k}}=${fr(val)}$.`,
-    ref: 'Esimerkki 3.42', kind: 'any',
-    oracle: { type: 'rho', phi: phiArr, theta: [], h: 12 * k },
+    explain: v === 'g0'
+      ? `Esimerkki 3.43: $x_{t-12}$, $w_t$ ja $w_{t-1}$ ovat korreloimattomia, joten varianssi molemmin puolin antaa $\\gamma(0)=\\Phi^2\\gamma(0)+\\sigma_w^2+\\theta^2\\sigma_w^2$ eli $\\gamma(0)=\\frac{1+\\theta^2}{1-\\Phi^2}\\sigma_w^2=${fr(val)}$.`
+      : `Esimerkki 3.43: kertomalla $x_{t-1}$:llä $\\gamma(1)=\\Phi\\gamma(11)+\\theta\\sigma_w^2$, ja kertomalla $x_{t-11}$:llä $\\gamma(11)=\\Phi\\gamma(-1)=\\Phi\\gamma(1)$. Siis $\\gamma(1)(1-\\Phi^2)=\\theta\\sigma_w^2$ ja $\\gamma(1)=\\frac{\\theta\\sigma_w^2}{1-\\Phi^2}=${fr(val)}$.`,
+    ref: 'Esimerkki 3.43', kind: 'any',
+    oracle: { type: 'gamma', phi: seasPhi(12, Ph), theta: [th.toNumber()], h: v === 'g0' ? 0 : 1, s2: s2.toNumber() },
   });
 });
 
@@ -1812,8 +2096,10 @@ export const generators = [
   { id: 'ar1-forecast', topic: 't8', title: 'AR(1)-ennuste', generate: ar1Forecast },
   { id: 'forecast', topic: 't8', title: 'ARMA-ennusteet', generate: forecast },
   { id: 'estimation', topic: 't9', title: 'Estimointi', generate: estimation },
+  { id: 'yule-walker', topic: 't9', title: 'Yule–Walker-yhtälöt', generate: yuleWalker },
   { id: 'cochrane-orcutt', topic: 't10', title: 'Cochrane–Orcutt', generate: cochraneOrcutt },
-  { id: 'arima', topic: 't10', title: 'ARIMA-ennusteet ja kausimallit', generate: arima },
+  { id: 'arima', topic: 't10', title: 'ARIMA-ennusteet', generate: arima },
+  { id: 'seasonal', topic: 't11', title: 'Kausi-ARMA: ACF ja PACF', generate: seasonal },
 ];
 
 export const errorLabels = {
