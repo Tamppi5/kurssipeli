@@ -1147,6 +1147,13 @@ function mockSummaryHtml(exam) {
   const g = done.length === pts.length && cfg && Math.abs(cfg.maxPoints - max) < 0.01 ? FC.gradeFor(sum, cfg) : null;
   return `<b>${fmt1(sum)} / ${max} p</b>${done.length < pts.length ? ` <span class="muted">· ${done.length}/${pts.length} tehtävää kirjattu</span>` : ''}${g !== null ? ` · <b>${g ? `arvosana ${g}` : 'hylätty'}</b>` : ''}`;
 }
+// refs-avain luettavaksi viittaukseksi, joka linkittyy: "4.4" → "Lause 4.4", "§8.2" → "Luku 8.2".
+function refText(k) {
+  const r = getRef(k);
+  if (!r) return k;
+  if (k.startsWith('§')) return `Luku ${k.slice(1)}`;
+  return /\s/.test(k) ? k : `${r.kind} ${k}`;
+}
 function topicLinks(task) {
   return (task.topics || []).map((id) => ctx.topics.find((t) => t.id === id)).filter(Boolean)
     .map((t) => `<a class="mock-topic" href="#/review/${esc(t.id)}">📘 ${esc(t.name)}</a>`).join('');
@@ -1157,7 +1164,7 @@ function mockTaskCard(exam, task, i, T) {
   return `<section class="card review rv-example mock-task" data-task="${i}">
     <div class="card-head"><h2>Tehtävä ${i + 1}${task.title ? `: ${md(task.title)}` : ''}</h2><span class="muted">${max} p</span></div>
     <div class="prompt">${task.prompt.split(/\s(?=\([b-h]\) )/).map((x) => `<p>${md(x, T)}</p>`).join('')}</div>
-    <div class="mock-theory"><span class="muted small">Teoria:</span>${topicLinks(task)}${task.refs?.length ? `<span class="mock-refs">${md(task.refs.join(', '), T)}</span>` : ''}</div>
+    <div class="mock-theory"><span class="muted small">Teoria:</span>${topicLinks(task)}${task.refs?.length ? `<span class="mock-refs">${md(task.refs.map(refText).join(', '), T)}</span>` : ''}</div>
     <ol class="rv-solution">${task.steps.map((s) => `<li class="rv-step" hidden>${md(s, T)}</li>`).join('')}</ol>
     ${task.answer ? `<p class="rv-answer" hidden><b>${task.checklist ? 'Vastauksessa pitää mainita' : 'Vastaus'}:</b> ${md(task.answer, T)}</p>` : ''}
     <div class="actions left"><button class="btn small" data-next>Näytä mallivastauksen 1. vaihe</button><button class="btn small" data-all>Näytä koko mallivastaus</button></div>
