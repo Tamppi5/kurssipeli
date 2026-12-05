@@ -114,7 +114,7 @@ const examDateOf = (c) => c.examDate || ctx.data.exam?.date || null;
 // napin painelu ei kerrytä pisteitä.
 const SELF_LEVEL = 5;
 const SELF_LABEL = { 1: 'osasit', 0.5: 'osasit osittain', 0: 'et vielä osannut' };
-const selfLabel = (sc) => (sc.ai ? `tekoälyarvio ${fmt1(sc.ai.points)}/${sc.ai.max} p` : SELF_LABEL[sc.score] ?? `${Math.round(sc.score * 100)} %`);
+const selfLabel = (sc) => (sc.ai ? `pisteet ${fmt1(sc.ai.points)}/${sc.ai.max} p` : SELF_LABEL[sc.score] ?? `${Math.round(sc.score * 100)} %`);
 const selfKey = (topic, idx) => (idx ? `${topic}:${idx}` : topic);
 function recordSelfCheck(topic, idx, score, ai = null) {
   const c = cs();
@@ -351,6 +351,7 @@ function viewHome() {
     <button class="tile" id="challenge"><b>Haaste</b><span>Loputon, mukautuva</span></button>
     <button class="tile" id="exam"><b>Koeharjoitus</b><span>${E.EXAM_SIZE} kys. · ${E.EXAM_SIZE * E.EXAM_SECONDS_PER_Q / 60} min</span></button>
     <button class="tile" id="tomap"><b>Maailmakartta</b><span>${ctx.topics.length} aihetta</span></button>
+    ${mockData()?.exams?.length ? `<a class="tile mock-tile" href="#/mock"><b>📝 Harjoitustentit</b><span>${mockData().exams.length} tenttiä · mallivastaukset ja pisteytys</span></a>` : ''}
   </div>
   ${nav('home')}`;
 }
@@ -815,6 +816,7 @@ const VIEWS = {
   refs: [viewRefs, bindRefs],
   forecast: [viewForecast, bindForecast],
   review: [viewReview, bindReview],
+  mock: [viewMock, bindMock],
 };
 function render() {
   window.__kpNoAutoReload = location.hash.startsWith('#/play');
@@ -1000,9 +1002,10 @@ function aiResultHtml(r, old = false) {
 }
 function refreshSelf(card, topicId, k) {
   card.querySelectorAll('[data-self]').forEach((x) => { x.classList.remove('primary'); x.setAttribute('aria-pressed', 'false'); });
-  card.querySelector('[data-selfmsg]').innerHTML = selfCheckMsg(topicId, k);
+  const msg = card.querySelector('[data-selfmsg]');
+  if (msg) msg.innerHTML = selfCheckMsg(topicId, k);
 }
-function bindChat(card, topicId, k, ex) {
+function bindChat(card, topicId, k, ex, onDone) {
   const box = card.querySelector('.ai-chat');
   if (!box) return;
   const max = ex.points || AI.DEFAULT_POINTS;
@@ -1021,12 +1024,13 @@ function bindChat(card, topicId, k, ex) {
     if (!(v >= 0 && v <= max)) { info.textContent = `Anna pisteet väliltä 0–${max}.`; return; }
     recordSelfCheck(topicId, k, v / max, { points: v, max });
     refreshSelf(card, topicId, k);
+    onDone?.();
     info.textContent = `Kirjattu ${fmt1(v)} / ${max} p.`;
     log.hidden = true; pts.value = '';
   });
 }
-function bindAi(card, topicId, k, ex) {
-  bindChat(card, topicId, k, ex);
+function bindAi(card, topicId, k, ex, onDone) {
+  bindChat(card, topicId, k, ex, onDone);
   const box = card.querySelector('.rv-ai');
   if (!box || !AI.hasKey()) return;
   const info = box.querySelector('[data-aiinfo]'), go = box.querySelector('[data-aigo]');
@@ -1057,6 +1061,7 @@ function bindAi(card, topicId, k, ex) {
       (c.aiGrades ||= {})[selfKey(topicId, k)] = { day: store.today(), result: r };
       recordSelfCheck(topicId, k, r.max ? r.points / r.max : 0, { points: r.points, max: r.max });
       refreshSelf(card, topicId, k);
+      onDone?.();
       info.textContent = '';
     } catch (e) {
       info.textContent = e.message;
@@ -1099,18 +1104,103 @@ function bindReview(topicId) {
       card.querySelector('[data-selfmsg]').innerHTML = selfCheckMsg(topicId, k);
       if (navigator.vibrate && store.load().settings.vibrate) navigator.vibrate(15);
     }));
-    const steps = [...card.querySelectorAll('.rv-step')];
-    const answer = card.querySelector('.rv-answer');
-    const btn = card.querySelector('[data-next]');
-    const done = () => { if (answer) answer.hidden = false; btn?.remove(); card.querySelector('[data-all]')?.remove(); };
-    btn?.addEventListener('click', () => {
-      const next = steps.find((s) => s.hidden);
-      if (next) { next.hidden = false; next.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
-      if (!steps.some((s) => s.hidden)) done();
-    });
-    card.querySelector('[data-all]')?.addEventListener('click', () => { steps.forEach((s) => { s.hidden = false; }); done(); });
-    if (steps.length <= 1) done();
+    bindSteps(card);
     bindAi(card, topicId, k, examples[k]);
+  });
+}
+// Vaiheittain avautuva mallivastaus (kertaussivut ja harjoitustentit).
+function bindSteps(card) {
+  const steps = [...card.querySelectorAll('.rv-step')];
+  const answer = card.querySelector('.rv-answer');
+  const btn = card.querySelector('[data-next]');
+  const done = () => { if (answer) answer.hidden = false; btn?.remove(); card.querySelector('[data-all]')?.remove(); };
+  btn?.addEventListener('click', () => {
+    const next = steps.find((s) => s.hidden);
+    if (next) { next.hidden = false; next.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    btn.textContent = 'Näytä seuraava vaihe';
+    if (!steps.some((s) => s.hidden)) done();
+  });
+  card.querySelector('[data-all]')?.addEventListener('click', () => { steps.forEach((s) => { s.hidden = false; }); done(); });
+  if (!steps.some((s) => s.hidden)) done();
+}
+
+// ---------- harjoitustentit ----------
+// Kurssipaketin kenttä mockExams = { intro, exams: [{ id, title, description, tasks: [{ title, points, topics, refs,
+// prompt, steps, answer, checklist }] }] }. Tehtävän pisteet kirjataan sen ensimmäisen aiheen itsearvioksi, joten ne
+// vaikuttavat osaamiseen ja tenttiennusteeseen kuten kertaussivujen mallitehtävät.
+const mockData = () => ctx.data.mockExams;
+const mockKey = (exam, i) => `m.${exam.id}.${i + 1}`;
+const taskMax = (task) => task.points || AI.DEFAULT_POINTS;
+function mockPoints(exam, task, i) {
+  const sc = cs().selfChecks[selfKey(task.topics[0], mockKey(exam, i))];
+  if (!sc) return null;
+  const max = taskMax(task);
+  return sc.ai ? sc.ai.points * max / (sc.ai.max || max) : sc.score * max;
+}
+function mockSummaryHtml(exam) {
+  const pts = exam.tasks.map((t, i) => mockPoints(exam, t, i));
+  const done = pts.filter((p) => p !== null);
+  const max = exam.tasks.reduce((s, t) => s + taskMax(t), 0);
+  if (!done.length) return `<span class="muted">Ei vielä kirjattuja pisteitä · ${exam.tasks.length} tehtävää, ${max} p</span>`;
+  const sum = done.reduce((s, p) => s + p, 0);
+  const cfg = examCfg();
+  const g = done.length === pts.length && cfg && Math.abs(cfg.maxPoints - max) < 0.01 ? FC.gradeFor(sum, cfg) : null;
+  return `<b>${fmt1(sum)} / ${max} p</b>${done.length < pts.length ? ` <span class="muted">· ${done.length}/${pts.length} tehtävää kirjattu</span>` : ''}${g !== null ? ` · <b>${g ? `arvosana ${g}` : 'hylätty'}</b>` : ''}`;
+}
+function topicLinks(task) {
+  return (task.topics || []).map((id) => ctx.topics.find((t) => t.id === id)).filter(Boolean)
+    .map((t) => `<a class="mock-topic" href="#/review/${esc(t.id)}">📘 ${esc(t.name)}</a>`).join('');
+}
+function mockTaskCard(exam, task, i, T) {
+  const max = taskMax(task);
+  const k = mockKey(exam, i);
+  return `<section class="card review rv-example mock-task" data-task="${i}">
+    <div class="card-head"><h2>Tehtävä ${i + 1}${task.title ? `: ${md(task.title)}` : ''}</h2><span class="muted">${max} p</span></div>
+    <div class="prompt">${task.prompt.split(/\s(?=\([b-h]\) )/).map((x) => `<p>${md(x, T)}</p>`).join('')}</div>
+    <div class="mock-theory"><span class="muted small">Teoria:</span>${topicLinks(task)}${task.refs?.length ? `<span class="mock-refs">${md(task.refs.join(', '), T)}</span>` : ''}</div>
+    <ol class="rv-solution">${task.steps.map((s) => `<li class="rv-step" hidden>${md(s, T)}</li>`).join('')}</ol>
+    ${task.answer ? `<p class="rv-answer" hidden><b>${task.checklist ? 'Vastauksessa pitää mainita' : 'Vastaus'}:</b> ${md(task.answer, T)}</p>` : ''}
+    <div class="actions left"><button class="btn small" data-next>Näytä mallivastauksen 1. vaihe</button><button class="btn small" data-all>Näytä koko mallivastaus</button></div>
+    <p class="muted small" data-selfmsg>${selfCheckMsg(task.topics[0], k)}</p>
+    ${aiBlock({ id: task.topics[0] }, task, k)}
+  </section>`;
+}
+function viewMock(arg) {
+  const M = mockData();
+  if (!M?.exams?.length) return null;
+  const T = { terms: new Set() };
+  if (!arg) {
+    return `
+  <header class="top slim"><a class="back" href="#/home">‹ Koti</a><h1>Harjoitustentit</h1><p class="muted">${M.exams.length} tenttiä mallivastauksineen</p></header>
+  ${M.intro ? `<section class="card review"><p>${md(M.intro, T)}</p></section>` : ''}
+  ${M.exams.map((ex) => `<a class="card mock-card" href="#/mock/${esc(ex.id)}">
+    <div class="card-head"><h2>${esc(ex.title)}</h2><span class="mock-sum">${mockSummaryHtml(ex)}</span></div>
+    ${ex.description ? `<p class="muted">${md(ex.description, T)}</p>` : ''}
+    <ol class="mock-list">${ex.tasks.map((t) => `<li>${md(t.title || '', T)} <span class="muted small">${taskMax(t)} p · ${(t.topics || []).map((id) => esc(ctx.topics.find((x) => x.id === id)?.name || id)).join(', ')}</span></li>`).join('')}</ol>
+  </a>`).join('')}
+  ${nav('home')}`;
+  }
+  const exam = M.exams.find((e) => e.id === arg);
+  if (!exam) return null;
+  return `
+  <header class="top slim"><a class="back" href="#/mock">‹ Harjoitustentit</a><h1>${esc(exam.title)}</h1>${exam.description ? `<p class="muted">${md(exam.description, T)}</p>` : ''}</header>
+  <section class="card mock-head">
+    <p>Ratkaise tehtävät ensin paperilla kuten tentissä, ja avaa mallivastaus vasta sitten. Arvioi ratkaisusi mallivastausta vasten tai Claude-sovelluksella, ja kirjaa pisteet tehtävän alle. Pisteet lasketaan aiheen osaamiseen ja tenttiennusteeseen.</p>
+    <p class="mock-total">Pisteet: <span data-mocksum>${mockSummaryHtml(exam)}</span></p>
+  </section>
+  ${exam.tasks.map((t, i) => mockTaskCard(exam, t, i, T)).join('')}
+  <div class="actions"><a class="btn" href="#/mock">Kaikki harjoitustentit</a></div>
+  ${nav('home')}`;
+}
+function bindMock(arg) {
+  const exam = mockData()?.exams?.find((e) => e.id === arg);
+  if (!exam) return;
+  const sum = document.querySelector('[data-mocksum]');
+  document.querySelectorAll('.mock-task').forEach((card) => {
+    const i = Number(card.dataset.task);
+    const task = exam.tasks[i];
+    bindSteps(card);
+    bindAi(card, task.topics[0], mockKey(exam, i), task, () => { sum.innerHTML = mockSummaryHtml(exam); });
   });
 }
 

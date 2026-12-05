@@ -62,6 +62,8 @@ Claude lukee tämän tiedoston ja projektin `CLAUDE.md`:n automaattisesti, joten
    * `strategies`: 1–2 ratkaisustrategiaa (`title` + `steps`) tyypilliselle tenttitehtävälle
    * `example` tai `examples` (taulukko): mallitehtävät mieluiten vanhoista tenteistä (`title`, `source`, `prompt`, `steps` vaihe kerrallaan, `answer`, valinnaisesti `diagram`). Tee jokaisesta toistuvasta tenttitehtävästä oma mallitehtävä: jokaisella on oma Osasin-merkintä, joka vaikuttaa tenttiennusteeseen. Tekoälyarvioija käyttää mallitehtävän vaiheita arviointikohtina ja kenttää `points` maksimipisteinä (oletus 6), joten kirjoita vaiheet niin, että jokainen on pisteytettävä asia. Sanallisille tehtäville ("selitä…") aseta `"checklist": true`, jolloin `answer` näkyy otsikolla "Vastauksessa pitää mainita". Laske jokainen vaihe huolellisesti ja tarkista tulos generaattorin tai testin avulla, jos mahdollista.
 
+9b. **Harjoitustentit** (`mockExams`): kokoa 3–4 todennäköisintä tenttiä vaiheen 4 tenttianalyysin rakenteesta (tehtävätyypit samassa järjestyksessä ja pisteytyksessä kuin oikeissa tenteissä) ja luennoitsijan vinkeistä. Älä kopioi vanhoja tehtäviä sellaisinaan, vaan vaihda lukuja, mallia tai kysymyksen näkökulmaa (esim. jakso 12 → 4). Jokaiseen tehtävään `topics` (teoriasivut), `refs` (materiaalin kohdat), alakohtien pisteet tehtävänantoon, `steps`-mallivastaus ja `answer`. Tarkista jokainen luku numeerisesti ennen julkaisua.
+
 10. **Tarkistus:**
    ```bash
    node tools/validate.mjs

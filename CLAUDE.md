@@ -36,6 +36,7 @@ python3 -m http.server 8000              # paikallinen testaus
 * `lib/glossary.js`: käsitteiden linkitys
 * `lib/refs.js`: lähdeviittausten ("Lause 9.7") linkitys
 * `lib/grader.js`: valinnainen tekoälyarvioija (Claude API selaimesta käyttäjän omalla avaimella) sekä Claude-sovellukseen kopioitavat pyynnöt `chatPrompt()` (mallitehtävän arviointi) ja `explainPrompt()` (Selitä lisää väärän vastauksen jälkeen); SDK on `vendor/anthropic/sdk.mjs` (ei esiladata offline-välimuistiin)
+* Harjoitustentit: kurssipaketin kenttä `mockExams` (näkymät `#/mock` ja `#/mock/<id>` tiedostossa `app.js`); tehtävän pisteet kirjataan sen ensimmäisen aiheen itsearvioksi avaimella `m.<tentti>.<n>`
 * `lib/store.js`: kurssikohtainen tallennus ja vanhan yhteisen tallennuksen siirto
 * `<id>/`, `404.html`: generoituja (build-sw), älä muokkaa käsin
 * `lib/render.js`: KaTeX-renderöinti

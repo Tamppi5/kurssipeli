@@ -135,6 +135,7 @@ for (const c of index.courses) {
       texts.push(...(rv.summary || []), ...(rv.strategies || []).flatMap((x) => x.steps || []));
       for (const ex of rv.examples || (rv.example ? [rv.example] : [])) texts.push(ex.prompt, ex.answer, ...(ex.steps || []));
     }
+    for (const ex of course.mockExams?.exams || []) for (const t of ex.tasks || []) texts.push(t.prompt, t.answer, ...(t.steps || []), (t.refs || []).join(', '));
     const gsrc = path.join(root, 'generators', `${c.id}.js`);
     if (existsSync(gsrc)) texts.push(readFileSync(gsrc, 'utf8'));
     const missing = new Set();
@@ -179,6 +180,31 @@ for (const c of index.courses) {
       if (!ex.prompt || !Array.isArray(ex.steps) || !ex.steps.length) err(`${w}: mallitehtävä ${k + 1} vaatii prompt ja steps`);
       if (ex.points !== undefined && !(ex.points > 0)) err(`${w}: mallitehtävän ${k + 1} points on positiivinen luku`);
       [ex.title, ex.prompt, ex.answer, ...(ex.steps || [])].forEach((x, j) => checkText(x, `${w} mallitehtävä ${k + 1} osa ${j}`));
+    });
+  }
+
+  // harjoitustentit
+  if (course.mockExams) {
+    const M = course.mockExams, w0 = `${c.id}/mockExams`;
+    if (!Array.isArray(M.exams) || !M.exams.length) err(`${w0}: exams-taulukko puuttuu`);
+    checkText(M.intro, `${w0} intro`);
+    const ids = new Set();
+    (M.exams || []).forEach((ex, e) => {
+      const w = `${w0}/${ex.id || e + 1}`;
+      if (!ex.id || !/^[\w-]+$/.test(ex.id) || ids.has(ex.id)) err(`${w}: id puuttuu, on virheellinen tai toistuu`);
+      ids.add(ex.id);
+      if (!ex.title || !Array.isArray(ex.tasks) || !ex.tasks.length) err(`${w}: title ja tasks ovat pakollisia`);
+      const sum = (ex.tasks || []).reduce((s, t) => s + (t.points || 6), 0);
+      if (course.exam?.maxPoints && Math.abs(sum - course.exam.maxPoints) > 0.01) warnings.push(`${w}: tehtävien pisteet ${sum} ≠ tentin maxPoints ${course.exam.maxPoints}`);
+      (ex.tasks || []).forEach((t, k) => {
+        const wt = `${w} tehtävä ${k + 1}`;
+        if (!t.prompt || !Array.isArray(t.steps) || !t.steps.length) err(`${wt}: prompt ja steps ovat pakollisia`);
+        if (!Array.isArray(t.topics) || !t.topics.length) err(`${wt}: topics (vähintään yksi aihe) on pakollinen`);
+        (t.topics || []).forEach((id) => { if (!topics.has(id)) err(`${wt}: aihetta ${id} ei ole`); });
+        if (t.points !== undefined && !(t.points > 0)) err(`${wt}: points on positiivinen luku`);
+        (t.refs || []).forEach((r) => { if (course.refs && !course.refs[r]) err(`${wt}: viitettä ${r} ei ole refs-kentässä`); });
+        [t.title, t.prompt, t.answer, ...(t.steps || [])].forEach((x, j) => checkText(x, `${wt} osa ${j}`));
+      });
     });
   }
 
